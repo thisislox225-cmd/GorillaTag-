@@ -1,5 +1,5 @@
 # Builds a Meta Quest APK of GorillaTag? with Godot 4.4 + the OpenXR Vendors plugin.
-# Keep GorillaTag Fixed.zip anywhere in the repo; this workflow unpacks it.
+# Keep GorillaTag-Fixed.zip anywhere in the repo; this workflow unpacks it.
 name: Build Quest APK
 
 on:
@@ -16,6 +16,9 @@ jobs:
     runs-on: ubuntu-latest
     container:
       image: barichello/godot-ci:4.4
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
 
@@ -108,19 +111,23 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          set -e
           if [ -n "$VENDORS_TAG" ]; then
-            REL=$(curl -sH "Authorization: Bearer $GH_TOKEN" https://api.github.com/repos/GodotVR/godot_openxr_vendors/releases/tags/$VENDORS_TAG)
+            curl -sfH "Authorization: Bearer $GH_TOKEN" \
+              "https://api.github.com/repos/GodotVR/godot_openxr_vendors/releases/tags/$VENDORS_TAG" -o rel.json
           else
-            REL=$(curl -sH "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/GodotVR/godot_openxr_vendors/releases?per_page=30" \
-                  | jq '[.[] | select(.prerelease==false) | select(.tag_name|test("^4\\."))][0]')
+            curl -sfH "Authorization: Bearer $GH_TOKEN" \
+              "https://api.github.com/repos/GodotVR/godot_openxr_vendors/releases?per_page=30" -o rels.json
+            jq '[.[] | select(.prerelease==false) | select(.tag_name|test("^4\\."))][0]' rels.json > rel.json
           fi
-          echo "$REL" | jq -r '.tag_name, (.assets[].name)'
-          URL=$(echo "$REL" | jq -r '[.assets[] | select(.name|endswith(".zip"))] as $z
-                | (($z | map(select(.name|test("all";"i")))[0]) // ($z | map(select(.name|test("meta";"i")))[0]) // $z[0]).browser_download_url')
+          jq -r '.tag_name, (.assets[].name)' rel.json
+          URL=$(jq -r '[.assets[] | select(.name|endswith(".zip"))] as $z
+                | (($z | map(select(.name|test("all";"i")))[0]) // ($z | map(select(.name|test("meta";"i")))[0]) // $z[0]).browser_download_url' rel.json)
           echo "Plugin: $URL"
           test -n "$URL" -a "$URL" != "null"
           curl -sL "$URL" -o vendors.zip
-          mkdir -p /tmp/vendors && unzip -q vendors.zip -d /tmp/vendors && rm vendors.zip
+          mkdir -p /tmp/vendors && unzip -q vendors.zip -d /tmp/vendors
+          rm -f vendors.zip rel.json rels.json
           SRC=$(find /tmp/vendors -type d -name godotopenxrvendors | head -1)
           test -n "$SRC"
           mkdir -p addons && rm -rf addons/godotopenxrvendors && cp -r "$SRC" addons/godotopenxrvendors
