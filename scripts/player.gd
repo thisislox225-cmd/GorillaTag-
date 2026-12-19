@@ -480,7 +480,7 @@ func _xr_move(delta: float) -> void:
             var cur := _hand_pos(i)
             if (cur - last_hand[i]).length() > Config.UNSTICK_DISTANCE:
                 var to_hand := cur - head
-                var clear := not _sphere_cast(head, Config.HAND_RADIUS * Config.PRECISION, to_hand.normalized() * maxf(to_hand.length() - Config.HAND_RADIUS, 0.0))["hit"]
+                var clear: bool = not _sphere_cast(head, Config.HAND_RADIUS * Config.PRECISION, to_hand.normalized() * maxf(to_hand.length() - Config.HAND_RADIUS, 0.0))["hit"]
                 if clear:
                     last_hand[i] = cur
                     colliding[i] = false
