@@ -183,6 +183,31 @@ jobs:
       - name: Import assets
         run: godot --headless --verbose --import || true
 
+      - name: Diagnose the export configuration error
+        continue-on-error: true
+        run: |
+          try() {
+            echo "=== VARIANT: $1"
+            godot --headless --export-debug "Quest" /tmp/test.apk 2>&1 | grep -v "Orphan StringName" | grep -E "configuration errors|Cannot export|export failed|ERROR: Project|\.apk|BUILD|FAILURE|What went wrong" -A2 | head -12
+          }
+          cp export_presets.cfg /tmp/preset.bak
+          try "as is"
+          sed -i 's|xr_features/xr_mode=1|xr_features/xr_mode=0|' export_presets.cfg
+          try "xr_mode=0"
+          cp /tmp/preset.bak export_presets.cfg
+          sed -i '/^meta_xr_features/d' export_presets.cfg
+          try "no meta_xr_features options"
+          cp /tmp/preset.bak export_presets.cfg
+          sed -i 's|package/name="GorillaTag?"|package/name="GorillaTag"|' export_presets.cfg
+          try "package name without ?"
+          cp /tmp/preset.bak export_presets.cfg
+          sed -i 's|package/signed=true|package/signed=false|' export_presets.cfg
+          try "unsigned"
+          cp /tmp/preset.bak export_presets.cfg
+          sed -i 's|gradle_build/use_gradle_build=true|gradle_build/use_gradle_build=false|' export_presets.cfg
+          try "no gradle"
+          cp /tmp/preset.bak export_presets.cfg
+
       - name: Export the APK
         run: |
           mkdir -p build
