@@ -194,6 +194,14 @@ jobs:
       - name: Import assets
         run: godot --headless --verbose --import || true
 
+      - name: Print Godot's Android export validity checks
+        continue-on-error: true
+        run: |
+          curl -sL https://raw.githubusercontent.com/godotengine/godot/4.4-stable/platform/android/export/export_plugin.cpp -o /tmp/ep.cpp
+          S=$(grep -n "bool EditorExportPlatformAndroid::has_valid_export_configuration" /tmp/ep.cpp | cut -d: -f1)
+          echo "start line $S"
+          sed -n "${S},$((S+175))p" /tmp/ep.cpp
+
       - name: Export the APK
         run: |
           mkdir -p build
