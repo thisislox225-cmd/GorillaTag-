@@ -58,7 +58,12 @@ func post(path: String, body: Dictionary, extra_headers: Array = []) -> Dictiona
     var parsed: Variant = JSON.parse_string(text)
     var d: Dictionary = parsed if parsed is Dictionary else {}
     if int(res[1]) != 200:
-        var msg: String = str(d.get("errorMessage", d.get("error", "HTTP %d" % int(res[1]))))
+        var snippet := text.strip_edges().replace("\n", " ").substr(0, 90)
+        var msg: String = str(d.get("errorMessage", d.get("error", "")))
+        if msg == "":
+            msg = "HTTP %d at %s.playfabapi.com %s" % [int(res[1]), title_id, snippet]
+        elif d.has("errorDetails"):
+            msg += " " + JSON.stringify(d["errorDetails"]).substr(0, 80)
         return {"ok": false, "data": d, "error": msg}
     var data: Variant = d.get("data", {})
     return {"ok": true, "data": data if data is Dictionary else {}, "error": ""}
