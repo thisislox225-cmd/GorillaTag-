@@ -97,14 +97,14 @@ jobs:
         run: |
           apt-get update -qq && apt-get install -y -qq jq unzip curl >/dev/null
           if [ -n "$VENDORS_TAG" ]; then
-            REL=$(curl -sH "Authorization: Bearer $GH_TOKEN" https://api.github.com/repos/GodotVR/godot_openxr_vendors/releases/tags/$VENDORS_TAG)
+            curl -sH "Authorization: Bearer $GH_TOKEN" https://api.github.com/repos/GodotVR/godot_openxr_vendors/releases/tags/$VENDORS_TAG > /tmp/rel.json
           else
-            REL=$(curl -sH "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/GodotVR/godot_openxr_vendors/releases?per_page=30" \
-                  | jq '[.[] | select(.prerelease==false) | select(.tag_name|test("^4\\."))][0]')
+            curl -sH "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/GodotVR/godot_openxr_vendors/releases?per_page=30" \
+                  | jq '[.[] | select(.prerelease==false) | select(.tag_name|test("^4\\."))][0]' > /tmp/rel.json
           fi
-          echo "$REL" | jq -r '.tag_name, (.assets[] | .name)'
+          jq -r '.tag_name, (.assets[] | .name)' /tmp/rel.json
           mkdir -p /tmp/vendors
-          for URL in $(echo "$REL" | jq -r '.assets[] | select(.name|endswith(".zip")) | select(.name|test("sample")|not) | .browser_download_url'); do
+          for URL in $(jq -r '.assets[] | select(.name|endswith(".zip")) | select(.name|test("sample")|not) | .browser_download_url' /tmp/rel.json); do
             echo "trying $URL"
             curl -sL "$URL" -o /tmp/v.zip
             if unzip -l /tmp/v.zip | grep -q "godotopenxrvendors/plugin.gdextension"; then
