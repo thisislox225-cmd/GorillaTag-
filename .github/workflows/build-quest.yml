@@ -21,7 +21,7 @@ jobs:
 
       - name: Unpack the project zip
         run: |
-          apt-get update -qq && apt-get install -y -qq unzip >/dev/null
+          apt-get update -qq && apt-get install -y -qq unzip jq curl >/dev/null
           Z=$(find . -iname 'GorillaTag*.zip' -not -path './.git/*' | head -1)
           echo "zip: $Z"
           if [ -n "$Z" ]; then
@@ -97,83 +97,115 @@ jobs:
           meta_xr_features/hand_tracking=0
           meta_xr_features/passthrough=0
           EOT
+          # container jobs run with HOME=/github/home, templates live under /root
           mkdir -p ~/.local/share/godot/export_templates
-          mv /root/.local/share/godot/export_templates/${GODOT_VERSION}.stable ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable
+          if [ ! -d ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable ]; then
+            mv /root/.local/share/godot/export_templates/${GODOT_VERSION}.stable ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable
+          fi
           ls ~/.local/share/godot/export_templates
 
       - name: Install the Godot OpenXR Vendors plugin
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          apt-get update -qq && apt-get install -y -qq jq unzip curl >/dev/null
           if [ -n "$VENDORS_TAG" ]; then
-            URL=$(curl -sH "Authorization: Bearer $GH_TOKEN" https://api.github.com/repos/GodotVR/godot_openxr_vendors/releases/tags/$VENDORS_TAG \
-                  | jq -r '[.assets[] | select(.name|endswith(".zip"))][0].browser_download_url')
+            REL=$(curl -sH "Authorization: Bearer $GH_TOKEN" https://api.github.com/repos/GodotVR/godot_openxr_vendors/releases/tags/$VENDORS_TAG)
           else
-            URL=$(curl -sH "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/GodotVR/godot_openxr_vendors/releases?per_page=30" \
-                  | jq -r '[.[] | select(.prerelease==false) | select(.tag_name|test("^4\\."))][0].assets | map(select(.name|endswith(".zip")))[0].browser_download_url')
+            REL=$(curl -sH "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/GodotVR/godot_openxr_vendors/releases?per_page=30" \
+                  | jq '[.[] | select(.prerelease==false) | select(.tag_name|test("^4\\."))][0]')
           fi
+          echo "$REL" | jq -r '.tag_name, (.assets[].name)'
+          URL=$(echo "$REL" | jq -r '[.assets[] | select(.name|endswith(".zip"))] as $z
+                | (($z | map(select(.name|test("all";"i")))[0]) // ($z | map(select(.name|test("meta";"i")))[0]) // $z[0]).browser_download_url')
           echo "Plugin: $URL"
           test -n "$URL" -a "$URL" != "null"
           curl -sL "$URL" -o vendors.zip
           mkdir -p /tmp/vendors && unzip -q vendors.zip -d /tmp/vendors && rm vendors.zip
           SRC=$(find /tmp/vendors -type d -name godotopenxrvendors | head -1)
-          mkdir -p addons && cp -r "$SRC" addons/godotopenxrvendors
+          test -n "$SRC"
+          mkdir -p addons && rm -rf addons/godotopenxrvendors && cp -r "$SRC" addons/godotopenxrvendors
           ls addons/godotopenxrvendors
 
-      - name: Enable the plugin in project.godot
+      - name: Enable the plugin and OpenXR in project.godot
         run: |
-          grep -q "editor_plugins" project.godot || cat >> project.godot <<'EOT'
-
-          [editor_plugins]
-
-          enabled=PackedStringArray("res://addons/godotopenxrvendors/plugin.cfg")
-          EOT
+          if ! grep -q "godotopenxrvendors/plugin.cfg" project.godot; then
+            if grep -q "^\[editor_plugins\]" project.godot; then
+              if grep -q "^enabled=" project.godot; then
+                sed -i 's|^enabled=PackedStringArray(|enabled=PackedStringArray("res://addons/godotopenxrvendors/plugin.cfg", |' project.godot
+              else
+                sed -i 's|^\[editor_plugins\]|[editor_plugins]\n\nenabled=PackedStringArray("res://addons/godotopenxrvendors/plugin.cfg")|' project.godot
+              fi
+            else
+              printf '\n[editor_plugins]\n\nenabled=PackedStringArray("res://addons/godotopenxrvendors/plugin.cfg")\n' >> project.godot
+            fi
+          fi
+          if ! grep -q "openxr/enabled" project.godot; then
+            printf '\n[xr]\n\nopenxr/enabled=true\nopenxr/startup_alert=false\nshaders/enabled=true\n' >> project.godot
+          fi
+          echo "---- project.godot tail ----"; tail -20 project.godot
 
       - name: Install the Android Gradle build template
         run: |
           mkdir -p android/build
-          unzip -q ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable/android_source.zip -d android/build
+          unzip -q -o ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable/android_source.zip -d android/build
           echo "${GODOT_VERSION}.stable" > android/.build_version
           touch android/build/.gdignore
 
       - name: Create a debug keystore
         run: |
+          rm -f debug.keystore
           keytool -keyalg RSA -genkeypair -alias androiddebugkey -keypass android -keystore debug.keystore \
             -storepass android -dname "CN=Android Debug,O=Android,C=US" -validity 9999 -deststoretype pkcs12
           echo "GODOT_ANDROID_KEYSTORE_DEBUG_PATH=$PWD/debug.keystore" >> $GITHUB_ENV
           echo "GODOT_ANDROID_KEYSTORE_DEBUG_USER=androiddebugkey" >> $GITHUB_ENV
           echo "GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android" >> $GITHUB_ENV
 
-      - name: Tell Godot where Java and the Android SDK are
+      - name: Tell Godot where Java, the Android SDK and the keystore are
         run: |
           JH="${JAVA_HOME:-$(dirname "$(dirname "$(readlink -f "$(which java)")")")}"
           AH="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/lib/android-sdk}}"
           echo "java: $JH"; echo "android sdk: $AH"; ls "$AH" || true
+          mkdir -p "$AH/licenses"
+          echo "24333f8a63b6825ea9c5514f83c2829b004d1fee" > "$AH/licenses/android-sdk-license"
+          echo "84831b9409646a918e30573bab4c9c91346d8abd" > "$AH/licenses/android-sdk-preview-license"
+          SM=$(find "$AH" -name sdkmanager -type f 2>/dev/null | head -1)
+          if [ -n "$SM" ]; then
+            yes | "$SM" --sdk_root="$AH" --licenses >/dev/null 2>&1 || true
+            "$SM" --sdk_root="$AH" "platforms;android-34" "platforms;android-35" \
+              "build-tools;34.0.0" "build-tools;35.0.1" "platform-tools" || true
+          else
+            echo "sdkmanager not found, relying on what the image ships"
+          fi
           ls "$AH/platforms" "$AH/build-tools" 2>/dev/null || true
           mkdir -p ~/.config/godot
-          cat > ~/.config/godot/editor_settings-4.4.tres <<EOS
+          for V in 4 4.4; do
+          cat > ~/.config/godot/editor_settings-$V.tres <<EOS
           [gd_resource type="EditorSettings" format=3]
 
           [resource]
           export/android/java_sdk_path = "$JH"
           export/android/android_sdk_path = "$AH"
+          export/android/debug_keystore = "$PWD/debug.keystore"
+          export/android/debug_keystore_user = "androiddebugkey"
+          export/android/debug_keystore_pass = "android"
           EOS
-          if [ -x "$AH/cmdline-tools/latest/bin/sdkmanager" ]; then
-            yes | "$AH/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
-            "$AH/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.1" >/dev/null 2>&1 || true
-          fi
+          done
+          cat ~/.config/godot/editor_settings-4.4.tres
 
       - name: Import assets
-        run: godot --headless --verbose --import || true
+        run: godot --headless --verbose --import 2>&1 | tail -40 || true
 
       - name: Export the APK
         run: |
           mkdir -p build
-          godot --headless --verbose --export-debug "Quest" build/GorillaTag.apk
+          godot --headless --verbose --export-debug "Quest" build/GorillaTag.apk 2>&1 | tee build/export.log
           ls -la build
+          test -s build/GorillaTag.apk
 
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: GorillaTag-quest-apk
-          path: build/GorillaTag.apk
+          path: |
+            build/GorillaTag.apk
+            build/export.log
