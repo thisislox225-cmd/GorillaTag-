@@ -151,6 +151,17 @@ jobs:
           "$SM" --sdk_root="$AH" "platforms;android-34" "platforms;android-35" "build-tools;34.0.0" "build-tools;35.0.1" || true
           ls "$AH/platforms" "$AH/build-tools"
 
+      - name: Give the Android SDK tools the folder name Godot expects
+        run: |
+          AH=/usr/lib/android-sdk
+          ls "$AH/cmdline-tools"
+          if [ ! -e "$AH/cmdline-tools/latest" ]; then
+            INNER=$(dirname "$(dirname "$(find "$AH/cmdline-tools" -name sdkmanager | head -1)")")
+            ln -s "$INNER" "$AH/cmdline-tools/latest"
+          fi
+          ls -la "$AH/cmdline-tools"
+          "$AH/cmdline-tools/latest/bin/sdkmanager" --version
+
       - name: Tell Godot where Java, the Android SDK and the keystore are
         run: |
           JH="${JAVA_HOME:-$(dirname "$(dirname "$(readlink -f "$(which java)")")")}"
@@ -182,36 +193,6 @@ jobs:
 
       - name: Import assets
         run: godot --headless --verbose --import || true
-
-      - name: Diagnose the export configuration error
-        continue-on-error: true
-        run: |
-          try() {
-            echo "=== VARIANT: $1"
-            godot --headless --export-debug "Quest" /tmp/test.apk 2>&1 | grep -v "Orphan StringName" | grep -E "configuration errors|Cannot export|export failed|ERROR: Project|\.apk|BUILD|FAILURE|What went wrong" -A2 | head -12
-          }
-          cp export_presets.cfg /tmp/preset.bak
-          cp project.godot /tmp/project.bak
-          try "as is"
-          rm android/build/.gdignore
-          try "without android/build/.gdignore"
-          touch android/build/.gdignore
-          mv android/.build_version /tmp/bv
-          try "without android/.build_version"
-          mv /tmp/bv android/.build_version
-          sed -i '/editor_plugins/,$d' project.godot
-          try "plugin not enabled"
-          cp /tmp/project.bak project.godot
-          mv addons /tmp/addons.bak
-          sed -i '/editor_plugins/,$d' project.godot
-          try "plugin removed entirely"
-          mv /tmp/addons.bak addons
-          cp /tmp/project.bak project.godot
-          sed -i 's|gradle_build/export_format=0|gradle_build/export_format=1|' export_presets.cfg
-          try "aab format"
-          cp /tmp/preset.bak export_presets.cfg
-          ls -la android/build/build.gradle
-          ls "$ANDROID_HOME" || true
 
       - name: Export the APK
         run: |
