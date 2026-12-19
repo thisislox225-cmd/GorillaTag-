@@ -1,4 +1,4 @@
-# Builds a Meta Quest APK of GorillaTag? with Godot 4.3 + the OpenXR Vendors plugin.
+# Builds a Meta Quest APK of GorillaTag? with Godot 4.4 + the OpenXR Vendors plugin.
 # Push to main (or run manually from the Actions tab), then download the "GorillaTag-quest-apk" artifact.
 # Install on the headset with:  adb install -r GorillaTag.apk
 name: Build Quest APK
@@ -9,24 +9,22 @@ on:
   workflow_dispatch:
 
 env:
-  GODOT_VERSION: "4.3"
+  GODOT_VERSION: "4.4"
   # The OpenXR Vendors plugin: leave empty to take the newest 4.x release that
-  # supports Godot 4.3, or pin a tag such as "4.1.0-stable".
+  # supports Godot 4.4, or pin a tag such as "4.1.0-stable".
   VENDORS_TAG: ""
 
 jobs:
   build:
     runs-on: ubuntu-latest
     container:
-      image: barichello/godot-ci:4.3
+      image: barichello/godot-ci:4.4
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install Godot export templates
+      - name: Put the export preset in place
         run: |
-          mkdir -p ~/.local/share/godot/export_templates
-          rm -rf ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable
-          mv /root/.local/share/godot/export_templates/${GODOT_VERSION}.stable ~/.local/share/godot/export_templates/ 2>/dev/null || true
+          cp ci/export_presets.cfg export_presets.cfg
           ls ~/.local/share/godot/export_templates
 
       - name: Install the Godot OpenXR Vendors plugin
@@ -44,9 +42,9 @@ jobs:
           echo "Plugin: $URL"
           test -n "$URL" -a "$URL" != "null"
           curl -sL "$URL" -o vendors.zip
-          mkdir vendors && unzip -q vendors.zip -d vendors
+          mkdir -p /tmp/vendors && unzip -q vendors.zip -d /tmp/vendors && rm vendors.zip
           # the zip contains <something>/addons/godotopenxrvendors
-          SRC=$(find vendors -type d -name godotopenxrvendors | head -1)
+          SRC=$(find /tmp/vendors -type d -name godotopenxrvendors | head -1)
           mkdir -p addons && cp -r "$SRC" addons/godotopenxrvendors
           ls addons/godotopenxrvendors
 
