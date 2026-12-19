@@ -73,3 +73,22 @@ const BAN_HOURS := 0.0          # 0 = permanent
 # ---- Cosmetics -----------------------------------------------------------
 const OWNER_OWNS_ALL := true    # the owner role can wear every cosmetic
 const MAX_EQUIPPED := 4
+
+# ---- TR33 stalker (scripts/stalker.gd) -------------------------------------
+const STALKER_CODE := "TR33"        # joining the room with this code spawns it
+const STALKER_PC_ONLY := true       # true = only when playing on the computer (no headset)
+const STALKER_DELAY := 6.0          # seconds after joining before it appears
+const STALKER_SPAWN_DISTANCE := 16.0
+const STALKER_POINT_TIME := 4.0     # seconds spent pointing at your name
+const STALKER_SPEED := 3.0          # m/s at first (PC walk speed is 4.5)
+const STALKER_RAMP := 0.15          # extra m/s per second of chasing
+const STALKER_SPEED_MAX := 6.5
+const STALKER_REACH := 0.9          # arm reach, metres
+const STALKER_GRAB_TIME := 0.35     # time for the palm to reach your face
+const STALKER_EYE_HEIGHT := 1.1     # tune to the rig's size
+const STALKER_SIGHT_RANGE := 30.0   # how far it can see you (needs a clear line)
+const STALKER_FOV_DEG := 140.0      # width of its view cone
+const STALKER_HEAR_PER_SPEED := 4.0 # hearing radius per m/s of your movement
+const STALKER_HEAR_MAX := 22.0      # loudest it can hear (sprinting, jumping)
+const STALKER_LOSE_TIME := 3.0      # seconds without seeing/hearing you before it searches
+const STALKER_SEARCH_TIME := 14.0   # seconds it searches before it finds you anyway

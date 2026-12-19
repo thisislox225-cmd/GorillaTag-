@@ -12,6 +12,7 @@ const Config := preload("res://scripts/config.gd")
 const PlayerScript := preload("res://scripts/player.gd")
 const MenuScript := preload("res://scripts/menu.gd")
 const MenuVRScript := preload("res://scripts/menu_vr.gd")
+const StalkerScript := preload("res://scripts/stalker.gd")
 const MAP_PATH := "res://assets/map/GorillaTagMap.glb"
 const BANS_PATH := "user://bans.json"
 const ADMIN_LOG_PATH := "user://admin_log.txt"
@@ -25,6 +26,7 @@ var room_kind := ""             # public | private | owner
 var room_code := ""
 var in_room := false
 var notice := ""
+var stalker: Node3D
 var notice_until := 0.0
 var _server_kind_arg := "public"
 var _server_code_arg := ""
@@ -506,7 +508,19 @@ func _join(ip: String, port: int) -> void:
         menu.set_status("Could not connect (timed out).")
 
 
+func _start_stalker() -> void:
+    if stalker != null:
+        stalker.queue_free()
+    stalker = Node3D.new()
+    stalker.set_script(StalkerScript)
+    stalker.call("setup", self)
+    add_child(stalker)
+
+
 func _return_to_menu(message: String) -> void:
+    if stalker != null:
+        stalker.queue_free()
+        stalker = null
     var was_host := multiplayer.has_multiplayer_peer() and multiplayer.is_server()
     _build_menu_rig()
     Net.stop()
@@ -737,6 +751,8 @@ func _net_welcome(kind: String, code: String) -> void:
     mode = "client"
     say("Room code: %s" % code, 12.0)
     _close_menu()
+    if code == Config.STALKER_CODE and not (Config.STALKER_PC_ONLY and xr_active):
+        _start_stalker()
 
 
 @rpc("authority", "call_remote", "reliable")
