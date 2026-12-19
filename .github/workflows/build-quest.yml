@@ -52,7 +52,7 @@ jobs:
           gradle_build/compress_native_libraries=false
           gradle_build/export_format=0
           gradle_build/min_sdk="29"
-          gradle_build/target_sdk="34"
+          gradle_build/target_sdk="35"
           architectures/armeabi-v7a=false
           architectures/arm64-v8a=true
           architectures/x86=false
@@ -97,18 +97,24 @@ jobs:
         run: |
           apt-get update -qq && apt-get install -y -qq jq unzip curl >/dev/null
           if [ -n "$VENDORS_TAG" ]; then
-            URL=$(curl -sH "Authorization: Bearer $GH_TOKEN" https://api.github.com/repos/GodotVR/godot_openxr_vendors/releases/tags/$VENDORS_TAG \
-                  | jq -r '[.assets[] | select(.name|endswith(".zip"))][0].browser_download_url')
+            REL=$(curl -sH "Authorization: Bearer $GH_TOKEN" https://api.github.com/repos/GodotVR/godot_openxr_vendors/releases/tags/$VENDORS_TAG)
           else
-            URL=$(curl -sH "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/GodotVR/godot_openxr_vendors/releases?per_page=30" \
-                  | jq -r '[.[] | select(.prerelease==false) | select(.tag_name|test("^4\\."))][0].assets | map(select(.name|endswith(".zip")))[0].browser_download_url')
+            REL=$(curl -sH "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/GodotVR/godot_openxr_vendors/releases?per_page=30" \
+                  | jq '[.[] | select(.prerelease==false) | select(.tag_name|test("^4\\."))][0]')
           fi
-          echo "Plugin: $URL"
-          test -n "$URL" -a "$URL" != "null"
-          curl -sL "$URL" -o vendors.zip
-          mkdir -p /tmp/vendors && unzip -q vendors.zip -d /tmp/vendors && rm vendors.zip
-          # the zip contains <something>/addons/godotopenxrvendors
+          echo "$REL" | jq -r '.tag_name, (.assets[] | .name)'
+          mkdir -p /tmp/vendors
+          for URL in $(echo "$REL" | jq -r '.assets[] | select(.name|endswith(".zip")) | select(.name|test("sample")|not) | .browser_download_url'); do
+            echo "trying $URL"
+            curl -sL "$URL" -o /tmp/v.zip
+            if unzip -l /tmp/v.zip | grep -q "godotopenxrvendors/plugin.gdextension"; then
+              unzip -q /tmp/v.zip -d /tmp/vendors
+              break
+            fi
+          done
           SRC=$(find /tmp/vendors -type d -name godotopenxrvendors | head -1)
+          echo "addon dir: $SRC"
+          test -n "$SRC"
           mkdir -p addons && cp -r "$SRC" addons/godotopenxrvendors
           ls addons/godotopenxrvendors
 
@@ -135,6 +141,15 @@ jobs:
           echo "GODOT_ANDROID_KEYSTORE_DEBUG_PATH=$PWD/debug.keystore" >> $GITHUB_ENV
           echo "GODOT_ANDROID_KEYSTORE_DEBUG_USER=androiddebugkey" >> $GITHUB_ENV
           echo "GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android" >> $GITHUB_ENV
+
+      - name: Install Android platform 35 and build-tools
+        run: |
+          AH=/usr/lib/android-sdk
+          SM=$(find "$AH/cmdline-tools" -name sdkmanager | head -1)
+          echo "sdkmanager: $SM"
+          yes | "$SM" --sdk_root="$AH" --licenses > /dev/null || true
+          "$SM" --sdk_root="$AH" "platforms;android-35" "build-tools;35.0.1" || true
+          ls "$AH/platforms" "$AH/build-tools"
 
       - name: Tell Godot where Java, the Android SDK and the keystore are
         run: |
