@@ -97,6 +97,8 @@ jobs:
           meta_xr_features/hand_tracking=0
           meta_xr_features/passthrough=0
           EOT
+          mkdir -p ~/.local/share/godot/export_templates
+          mv /root/.local/share/godot/export_templates/${GODOT_VERSION}.stable ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable
           ls ~/.local/share/godot/export_templates
 
       - name: Install the Godot OpenXR Vendors plugin
