@@ -1,0 +1,35 @@
+; Engine configuration file.
+; Gorilla Tag map VR - Godot 4.3+ (OpenXR)
+
+config_version=5
+
+[application]
+
+config/name="GorillaTag?"
+run/main_scene="res://main.tscn"
+config/features=PackedStringArray("4.4", "Mobile")
+
+[autoload]
+
+Net="*res://scripts/net.gd"
+PlayFab="*res://scripts/playfab.gd"
+Lobby="*res://scripts/lobby.gd"
+Cosmetics="*res://scripts/cosmetics.gd"
+
+[display]
+
+window/vsync/vsync_mode=0
+
+[physics]
+
+common/physics_ticks_per_second=90
+
+[rendering]
+
+renderer/rendering_method="mobile"
+vrs/mode=2
+
+[xr]
+
+openxr/enabled=true
+shaders/enabled=true

@@ -1,0 +1,32 @@
+{
+  "_readme": "Sample items so the system works out of the box. Replace them with your Canopy Tag cosmetics. Sizes and positions are in metres in the gorilla's frame: +Z is the front of the face, +Y is up, and (0,0,0) is the origin of the slot's bone (head = base of the neck, about 0.25 below the top of the head). Add \"asset\": \"res://assets/cosmetics/yourfile.glb\" instead of \"parts\" to use a model.",
+  "items": [
+    {
+      "id": "sample_party_hat", "name": "Party Hat (sample)", "slot": "head", "free": true,
+      "parts": [
+        {"shape": "cone", "size": [0.2, 0.28, 0.2], "pos": [0, 0.38, 0.06], "color": "#ff4fa3"},
+        {"shape": "sphere", "size": [0.05, 0.05, 0.05], "pos": [0, 0.53, 0.06], "color": "#ffe14d", "emission": 0.6}
+      ]
+    },
+    {
+      "id": "sample_sunglasses", "name": "Shades (sample)", "slot": "face", "free": true,
+      "parts": [
+        {"shape": "box", "size": [0.09, 0.05, 0.02], "pos": [-0.06, 0.2, 0.2], "color": "#111111"},
+        {"shape": "box", "size": [0.09, 0.05, 0.02], "pos": [0.06, 0.2, 0.2], "color": "#111111"},
+        {"shape": "box", "size": [0.04, 0.012, 0.012], "pos": [0, 0.21, 0.205], "color": "#111111"}
+      ]
+    },
+    {
+      "id": "sample_halo", "name": "Halo (sample, owner only)", "slot": "head", "owner_only": true,
+      "parts": [
+        {"shape": "torus", "size": [0.3, 0.02, 0.3], "pos": [0, 0.5, 0.06], "color": "#ffd84d", "emission": 2.0}
+      ]
+    },
+    {
+      "id": "sample_cape", "name": "Cape (sample, needs PlayFab)", "slot": "back",
+      "parts": [
+        {"shape": "box", "size": [0.5, 0.7, 0.02], "pos": [0, 0.05, -0.2], "rot": [8, 0, 0], "color": "#7a1fd1"}
+      ]
+    }
+  ]
+}

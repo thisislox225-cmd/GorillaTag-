@@ -1,0 +1,75 @@
+extends RefCounted
+## Tuning knobs. Everything you are likely to want to change lives here.
+
+# ---- Networking --------------------------------------------------------
+# "menu"   : show the in-game menu (quick play / rooms / codes / cosmetics)
+# "host"   : skip the menu, host a public room (command line: --host)
+# "join"   : skip the menu, connect to DEFAULT_ADDRESS (command line: --join=IP)
+# "server" : headless dedicated server (command line: --server)
+const DEFAULT_MODE := "menu"
+const DEFAULT_ADDRESS := "127.0.0.1"
+const PORT := 7777
+const MAX_PLAYERS := 12
+const NET_RATE := 30.0          # pose updates per second per player
+
+# ---- Rounds (infection mode) ------------------------------------------
+const MIN_PLAYERS := 2
+const COUNTDOWN := 5.0
+const ROUND_TIME := 120.0
+const INTERMISSION := 6.0
+const TAG_DISTANCE := 0.45      # metres between an infected hand/head and a target
+const TAG_IMMUNITY := 1.0       # seconds
+
+# ---- Gorilla Tag locomotion (values from the original GorillaLocomotion Player prefab)
+const GRAVITY := 9.81
+const VELOCITY_HISTORY := 8     # frames averaged to get your launch velocity
+const MAX_ARM_LENGTH := 1.5     # hands are clamped to this distance from the head
+const UNSTICK_DISTANCE := 1.0   # a pinned hand further than this from the controller is released
+const VELOCITY_LIMIT := 0.4     # slower than this (m/s) and you don't launch
+const MAX_JUMP_SPEED := 6.5     # m/s cap
+const JUMP_MULT := 1.1
+# Infected players launch faster (from the Roblox GorillaTag round config: fastJumpLimit 8.5, fastJumpMultiplier 1.3)
+const INFECTED_MAX_JUMP_SPEED := 8.5
+const INFECTED_JUMP_MULT := 1.3
+const HAND_RADIUS := 0.05       # "minimumRaycastDistance"
+const HEAD_RADIUS := 0.15
+const SLIDE_FACTOR := 0.03      # how much a hand slides when braced with both hands
+const PRECISION := 0.995
+const KILL_Y := -70.0           # falling below this respawns you
+
+# ---- Map ----------------------------------------------------------------
+# Forest pit floor, found from the map data (ground is around y = -0.6 there)
+const SPAWN_CENTER := Vector3(-10.0, 1.0, 5.0)
+const SPAWN_SPREAD := 3.0
+# Meshes using these materials get no collision (foliage you shouldn't stick to)
+const NO_COLLISION_MATERIALS := ["leaves", "bush"]
+
+# ---- PlayFab -------------------------------------------------------------
+# Your Title ID (PlayFab Game Manager > Settings > API Features). Safe to ship.
+# NEVER put the secret key in here - it goes in the PLAYFAB_SECRET_KEY
+# environment variable on the machine that runs the game server.
+const PLAYFAB_TITLE_ID := "16C709"
+# If true, a server refuses anyone it can't verify through PlayFab
+const REQUIRE_AUTH := false
+# Local testing only: make every player an owner when PlayFab isn't set up
+const DEV_ALL_OWNER := false
+
+# ---- Rooms / lobby -------------------------------------------------------
+const CODE_LENGTH := 4
+const LOBBY_HEARTBEAT := 30.0
+const LOBBY_STALE_SECONDS := 100.0
+# If UPnP can't open your router, set the public IP people should connect to
+const PUBLIC_IP_OVERRIDE := ""
+# Roles come from the PlayFab "role" read-only player data: "owner" or "mod"
+const OWNER_ROOM_ROLES := ["owner", "mod"]
+
+# ---- Owner room guns -----------------------------------------------------
+const GUN_ROLES := ["owner"]
+const GUN_RANGE := 60.0
+const GUN_COOLDOWN := 0.4
+const BAN_CHARGE_SECONDS := 1.0
+const BAN_HOURS := 0.0          # 0 = permanent
+
+# ---- Cosmetics -----------------------------------------------------------
+const OWNER_OWNS_ALL := true    # the owner role can wear every cosmetic
+const MAX_EQUIPPED := 4
