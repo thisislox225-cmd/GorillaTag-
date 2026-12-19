@@ -1,0 +1,89 @@
+# Builds a Meta Quest APK of GorillaTag? with Godot 4.3 + the OpenXR Vendors plugin.
+# Push to main (or run manually from the Actions tab), then download the "GorillaTag-quest-apk" artifact.
+# Install on the headset with:  adb install -r GorillaTag.apk
+name: Build Quest APK
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+env:
+  GODOT_VERSION: "4.3"
+  # The OpenXR Vendors plugin: leave empty to take the newest 4.x release that
+  # supports Godot 4.3, or pin a tag such as "4.1.0-stable".
+  VENDORS_TAG: ""
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container:
+      image: barichello/godot-ci:4.3
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Godot export templates
+        run: |
+          mkdir -p ~/.local/share/godot/export_templates
+          rm -rf ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable
+          mv /root/.local/share/godot/export_templates/${GODOT_VERSION}.stable ~/.local/share/godot/export_templates/ 2>/dev/null || true
+          ls ~/.local/share/godot/export_templates
+
+      - name: Install the Godot OpenXR Vendors plugin
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          apt-get update -qq && apt-get install -y -qq jq unzip curl >/dev/null
+          if [ -n "$VENDORS_TAG" ]; then
+            URL=$(curl -sH "Authorization: Bearer $GH_TOKEN" https://api.github.com/repos/GodotVR/godot_openxr_vendors/releases/tags/$VENDORS_TAG \
+                  | jq -r '[.assets[] | select(.name|endswith(".zip"))][0].browser_download_url')
+          else
+            URL=$(curl -sH "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/GodotVR/godot_openxr_vendors/releases?per_page=30" \
+                  | jq -r '[.[] | select(.prerelease==false) | select(.tag_name|test("^4\\."))][0].assets | map(select(.name|endswith(".zip")))[0].browser_download_url')
+          fi
+          echo "Plugin: $URL"
+          test -n "$URL" -a "$URL" != "null"
+          curl -sL "$URL" -o vendors.zip
+          mkdir vendors && unzip -q vendors.zip -d vendors
+          # the zip contains <something>/addons/godotopenxrvendors
+          SRC=$(find vendors -type d -name godotopenxrvendors | head -1)
+          mkdir -p addons && cp -r "$SRC" addons/godotopenxrvendors
+          ls addons/godotopenxrvendors
+
+      - name: Enable the plugin in project.godot
+        run: |
+          grep -q "editor_plugins" project.godot || cat >> project.godot <<'EOT'
+
+          [editor_plugins]
+
+          enabled=PackedStringArray("res://addons/godotopenxrvendors/plugin.cfg")
+          EOT
+
+      - name: Install the Android Gradle build template
+        run: |
+          mkdir -p android/build
+          unzip -q ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable/android_source.zip -d android/build
+          echo "${GODOT_VERSION}.stable" > android/.build_version
+          touch android/build/.gdignore
+
+      - name: Create a debug keystore
+        run: |
+          keytool -keyalg RSA -genkeypair -alias androiddebugkey -keypass android -keystore debug.keystore \
+            -storepass android -dname "CN=Android Debug,O=Android,C=US" -validity 9999 -deststoretype pkcs12
+          echo "GODOT_ANDROID_KEYSTORE_DEBUG_PATH=$PWD/debug.keystore" >> $GITHUB_ENV
+          echo "GODOT_ANDROID_KEYSTORE_DEBUG_USER=androiddebugkey" >> $GITHUB_ENV
+          echo "GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android" >> $GITHUB_ENV
+
+      - name: Import assets
+        run: godot --headless --verbose --import || true
+
+      - name: Export the APK
+        run: |
+          mkdir -p build
+          godot --headless --verbose --export-debug "Quest" build/GorillaTag.apk
+          ls -la build
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GorillaTag-quest-apk
+          path: build/GorillaTag.apk
