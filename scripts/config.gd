@@ -35,6 +35,15 @@ const HAND_RADIUS := 0.05       # "minimumRaycastDistance"
 const HEAD_RADIUS := 0.15
 const SLIDE_FACTOR := 0.03      # how much a hand slides when braced with both hands
 const PRECISION := 0.995
+# ---- Anti-cheat (scripts/anticheat.gd, runs on the room's host) ------------
+const AC_ENABLED := true
+const AC_MAX_SPEED := 45.0          # m/s: faster than this between two updates = teleport (falling is ~35)
+const AC_SLACK := 2.0               # metres of grace on top of that
+const AC_MAX_AVG_SPEED := 18.0      # m/s averaged over 2 s: faster = speed hack
+const AC_MAX_REACH := 1.85          # metres a hand may be from the head (MAX_ARM_LENGTH plus lag)
+const AC_KICK_STRIKES := 6.0        # strikes (they fade one per AC_DECAY_SECONDS) before a kick
+const AC_DECAY_SECONDS := 10.0
+const AC_LOCKOUT_SECONDS := 600.0   # first kick = 10 minutes out of this server, doubles every time
 const KILL_Y := -70.0           # falling below this respawns you
 
 # ---- Map ----------------------------------------------------------------

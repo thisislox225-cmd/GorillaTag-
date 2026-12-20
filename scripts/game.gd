@@ -16,6 +16,8 @@ const StalkerScript := preload("res://scripts/stalker.gd")
 const ComputerScript := preload("res://scripts/computer.gd")
 const VoiceScript := preload("res://scripts/voice.gd")
 const MusicScript := preload("res://scripts/music.gd")
+const AntiCheatScript := preload("res://scripts/anticheat.gd")
+const TouchScript := preload("res://scripts/touch_controls.gd")
 const MAP_PATH := "res://assets/map/GorillaTagMap.glb"
 const BANS_PATH := "user://bans.json"
 const ADMIN_LOG_PATH := "user://admin_log.txt"
@@ -38,6 +40,7 @@ var _server_code_arg := ""
 
 # Players and rounds
 var players: Dictionary = {}        # peer_id -> player node
+var ac = AntiCheatScript.new()          # server-side anti-cheat
 var peer_info: Dictionary = {}      # peer_id -> {playfab_id, name, role, owned, verified, cos}
 var infected: Dictionary = {}
 var phase := "waiting"              # waiting | countdown | playing | intermission
@@ -58,6 +61,8 @@ var menu: Control
 var menu_vr: Node3D
 var menu_layer: CanvasLayer
 var menu_open := false
+var is_phone := false              # touchscreen, no headset: joystick + jump button
+var touch: CanvasLayer
 var menu_rig: Node3D
 var menu_cam: Camera3D
 var menu_left: XRController3D
@@ -74,13 +79,21 @@ func _ready() -> void:
     voice.set("game", self)
     add_child(voice)
     _connect_signals()
+    ac.game = self
     _load_bans()
     if mode == "server":
         _start_dedicated()
         return
     _build_menu_rig()
     _build_menu()
-    _close_menu()          # the computer in the stump is the menu now (left menu button still opens the old panel)
+    is_phone = not xr_active and (OS.has_feature("mobile") or DisplayServer.is_touchscreen_available())
+    if is_phone:
+        touch = TouchScript.new()
+        touch.connect("menu_pressed", _toggle_menu)
+        add_child(touch)
+        _open_menu()           # phones use the flat menu; the computer needs a headset or keyboard
+    else:
+        _close_menu()          # the computer in the stump is the menu now (left menu button still opens the old panel)
     Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
     if PlayFab.is_configured():
         _status("Signing in...")
@@ -382,6 +395,9 @@ func _head_transform() -> Transform3D:
 
 func _open_menu() -> void:
     menu_open = true
+    if touch != null:
+        touch.set("hidden_for_menu", true)
+        touch.call("release_all")
     if menu != null and menu.has_method("show_main"):
         menu.call("show_main")
     if xr_active:
@@ -392,8 +408,18 @@ func _open_menu() -> void:
         Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 
+func _show_start_menu() -> void:
+    ## Back at the start: phones get the flat menu, headsets/PC use the computer in the stump.
+    if is_phone:
+        _open_menu()
+    else:
+        _close_menu()
+
+
 func _close_menu() -> void:
     menu_open = false
+    if touch != null:
+        touch.set("hidden_for_menu", false)
     if xr_active:
         if menu_vr != null:
             menu_vr.visible = false
@@ -651,7 +677,7 @@ func _return_to_menu(message: String) -> void:
     mode = "menu"
     if was_host:
         await Lobby.close()
-    _close_menu()
+    _show_start_menu()
     Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
     _status(message)
 
@@ -772,6 +798,20 @@ func _disconnect_peer(id: int) -> void:
         enet.disconnect_peer(id)
 
 
+func _ac_kick(id: int, reason: String) -> void:
+    ## Called by the anti-cheat when a player collects too many strikes.
+    if not Config.AC_ENABLED or not multiplayer.is_server() or id == multiplayer.get_unique_id():
+        return
+    var info: Dictionary = peer_info.get(id, {})
+    var who := str(info.get("name", "?"))
+    var secs := 0.0
+    for key in [str(info.get("playfab_id", "")), _ip_key(id)]:
+        if key != "":
+            secs = maxf(secs, ac.note_kick(key))
+    _admin_log("ANTICHEAT KICKED %s (peer %d, %s) for %s - locked out %d s" % [who, id, str(info.get("playfab_id", "")), reason, int(secs)])
+    _kick(id, "Removed by anti-cheat (%s)." % reason)
+
+
 func _kick(id: int, reason: String) -> void:
     rpc_id(id, "_net_reject", reason)
     await get_tree().create_timer(0.4).timeout
@@ -786,6 +826,7 @@ func _on_peer_disconnected(id: int) -> void:
     players.erase(id)
     peer_info.erase(id)
     infected.erase(id)
+    ac.forget(id)
     Lobby.update_players(players.size())
     _broadcast()
 
@@ -845,6 +886,10 @@ func _net_auth(p_name: String, ticket: String, want_cos: Array, want_col: Array)
     if bans.has(str(info["playfab_id"])) or bans.has(_ip_key(id)):
         _kick(id, "You are banned from this server.")
         return
+    var wait: float = maxf(ac.locked_out(str(info["playfab_id"])), ac.locked_out(_ip_key(id)))
+    if wait > 0.0:
+        _kick(id, "Anti-cheat: you were removed from this room. Try again in %d minutes." % ceili(wait / 60.0))
+        return
     if room_kind == "owner" and not Config.OWNER_ROOM_ROLES.has(str(info["role"])):
         _kick(id, "This is an owner room.")
         return
@@ -878,8 +923,8 @@ func _net_reject(reason: String) -> void:
     Net.stop()
     mode = "menu"
     in_room = false
+    _show_start_menu()
     _status(reason)
-    _close_menu()
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -910,6 +955,8 @@ func apply_color_change() -> void:
 @rpc("any_peer", "call_remote", "reliable")
 func _net_set_color(col: Array) -> void:
     if multiplayer.is_server():
+        if not ac.rate_ok(multiplayer.get_remote_sender_id(), "color", 2.0, 4.0):
+            return
         _server_set_color(multiplayer.get_remote_sender_id(), col)
 
 
@@ -934,6 +981,8 @@ func _net_color(id: int, col: Array) -> void:
 @rpc("any_peer", "call_remote", "reliable")
 func _net_equip(ids: Array) -> void:
     if multiplayer.is_server():
+        if ids.size() > 16 or not ac.rate_ok(multiplayer.get_remote_sender_id(), "equip", 2.0, 4.0):
+            return
         _server_set_cosmetics(multiplayer.get_remote_sender_id(), ids)
 
 
@@ -967,6 +1016,8 @@ func request_fire(kind: String, origin: Vector3, dir: Vector3) -> void:
 @rpc("any_peer", "call_remote", "reliable")
 func _net_fire(kind: String, origin: Vector3, dir: Vector3) -> void:
     if multiplayer.is_server():
+        if not ac.rate_ok(multiplayer.get_remote_sender_id(), "fire", 6.0, 8.0):
+            return
         _server_fire(multiplayer.get_remote_sender_id(), kind, origin, dir)
 
 

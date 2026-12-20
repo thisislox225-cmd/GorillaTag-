@@ -139,6 +139,11 @@ func _send(chunk: PackedFloat32Array, delta: float) -> void:
 
 @rpc("any_peer", "call_remote", "unreliable")
 func _net_voice(data: PackedByteArray) -> void:
+    if multiplayer.is_server() and game != null:
+        var sender := multiplayer.get_remote_sender_id()
+        if sender != multiplayer.get_unique_id():
+            if data.size() > 640 or not game.ac.rate_ok(sender, "voice", 60.0, 90.0):
+                return
     if game == null or game.get("mode") == "server" or not Settings.voice_on:
         return
     var id := multiplayer.get_remote_sender_id()

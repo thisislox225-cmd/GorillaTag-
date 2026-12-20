@@ -339,6 +339,8 @@ func _poll_flashlight_button() -> void:
             pressed = (hands[0] as XRController3D).is_button_pressed("by_button")
     else:
         pressed = Input.is_key_pressed(KEY_F) and not game.menu_open
+        if game.is_phone and game.touch != null:
+            pressed = pressed or bool(game.touch.get("flash_pressed"))
     if pressed and not _flash_prev:
         flash_on = not flash_on
         if game.xr_active:
@@ -386,6 +388,17 @@ func _hud_text() -> String:
 
 @rpc("authority", "call_remote", "unreliable_ordered")
 func _net_pose(h: Transform3D, l: Transform3D, r: Transform3D) -> void:
+    if multiplayer.is_server() and Config.AC_ENABLED and peer_id != multiplayer.get_unique_id():
+        var sender := multiplayer.get_remote_sender_id()
+        if sender != peer_id:
+            game.ac.strike(sender, "sent a pose for another player", 2.0)
+            return
+        var checked: Array = game.ac.check_pose(peer_id, h, l, r)
+        if checked.is_empty():
+            return
+        h = checked[0]
+        l = checked[1]
+        r = checked[2]
     _tgt_head = h
     _tgt_l = l
     _tgt_r = r
@@ -577,7 +590,7 @@ func _unhandled_input(event: InputEvent) -> void:
     if not is_local or game.xr_active or camera == null or game.menu_open:
         return
     var mm := event as InputEventMouseMotion
-    if mm != null:
+    if mm != null and not game.is_phone:
         origin.rotate_y(-mm.relative.x * 0.003)
         pitch = clampf(pitch - mm.relative.y * 0.003, -1.4, 1.4)
         camera.rotation.x = pitch
@@ -590,8 +603,17 @@ func _unhandled_input(event: InputEvent) -> void:
 func _desktop_move(delta: float) -> void:
     var dir := Vector3.ZERO
     var typing: bool = game.menu_open
+    if game.is_phone and game.touch != null:
+        var look: Vector2 = game.touch.call("consume_look")
+        if not typing:
+            origin.rotate_y(-look.x * 0.005)
+            pitch = clampf(pitch - look.y * 0.005, -1.4, 1.4)
+            camera.rotation.x = pitch
     var fwd := -origin.global_basis.z
     var right := origin.global_basis.x
+    if game.is_phone and game.touch != null and not typing:
+        var mv: Vector2 = game.touch.get("move")
+        dir += right * mv.x + fwd * mv.y
     if not typing:
         if Input.is_key_pressed(KEY_W):
             dir += fwd
@@ -602,11 +624,12 @@ func _desktop_move(delta: float) -> void:
         if Input.is_key_pressed(KEY_A):
             dir -= right
     dir.y = 0.0
-    dir = dir.normalized() * 4.5
+    dir = dir.normalized() * 4.5 * minf(dir.length(), 1.0)
     velocity.x = dir.x
     velocity.z = dir.z
     velocity.y -= Config.GRAVITY * delta
-    if on_ground and not typing and Input.is_key_pressed(KEY_SPACE):
+    var jump_wanted: bool = Input.is_key_pressed(KEY_SPACE) or (game.is_phone and game.touch != null and bool(game.touch.get("jump_held")))
+    if on_ground and not typing and jump_wanted:
         velocity.y = 5.0
     body.velocity = velocity
     body.move_and_slide()

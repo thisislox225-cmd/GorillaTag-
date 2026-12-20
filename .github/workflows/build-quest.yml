@@ -1,5 +1,7 @@
-# Builds a Meta Quest APK of GorillaTag? with Godot 4.4 + the OpenXR Vendors plugin.
-# Push to main (or run manually from the Actions tab), then download the "GorillaTag-quest-apk" artifact.
+# Builds two APKs of GorillaTag? with Godot 4.4:
+#   GorillaTag-quest-apk  Meta Quest (OpenXR VR)
+#   GorillaTag-phone-apk  Android phone (touch joystick + jump button)
+# Push to main (or run manually from the Actions tab), then download the artifacts.
 # Install on the headset with:  adb install -r GorillaTag.apk
 name: Build Quest APK
 
@@ -16,6 +18,15 @@ env:
 
 jobs:
   build:
+    name: build-${{ matrix.target }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: quest
+            preset: Quest
+          - target: phone
+            preset: Phone
     runs-on: ubuntu-latest
     container:
       image: barichello/godot-ci:4.4
@@ -88,6 +99,67 @@ jobs:
           meta_xr_features/quest_support=2
           meta_xr_features/hand_tracking=0
           meta_xr_features/passthrough=0
+
+          [preset.1]
+
+          name="Phone"
+          platform="Android"
+          runnable=true
+          advanced_options=true
+          dedicated_server=false
+          custom_features=""
+          export_filter="all_resources"
+          include_filter="data/*"
+          exclude_filter=""
+          export_path="build/GorillaTag.apk"
+          encryption_include_filters=""
+          encryption_exclude_filters=""
+          encrypt_pck=false
+          encrypt_directory=false
+
+          [preset.1.options]
+
+          custom_template/debug=""
+          custom_template/release=""
+          gradle_build/use_gradle_build=true
+          gradle_build/gradle_build_directory=""
+          gradle_build/android_source_template=""
+          gradle_build/compress_native_libraries=false
+          gradle_build/export_format=0
+          gradle_build/min_sdk="29"
+          gradle_build/target_sdk="34"
+          architectures/armeabi-v7a=false
+          architectures/arm64-v8a=true
+          architectures/x86=false
+          architectures/x86_64=false
+          version/code=1
+          version/name="1.0"
+          package/unique_name="com.gorillatagq.horror"
+          package/name="GorillaTag?"
+          package/signed=true
+          package/app_category=2
+          package/retain_data_on_uninstall=false
+          package/exclude_from_recents=false
+          package/show_in_android_tv=false
+          package/show_in_app_library=true
+          package/show_as_launcher_app=false
+          launcher_icons/main_192x192=""
+          launcher_icons/adaptive_foreground_432x432=""
+          launcher_icons/adaptive_background_432x432=""
+          graphics/opengl_debug=false
+          xr_features/xr_mode=0
+          screen/immersive_mode=true
+          screen/support_small=true
+          screen/support_normal=true
+          screen/support_large=true
+          screen/support_xlarge=true
+          user_data_backup/allow=false
+          command_line/extra_args=""
+          apk_expansion/enable=false
+          permissions/internet=true
+          permissions/access_network_state=true
+          permissions/record_audio=true
+          permissions/modify_audio_settings=true
           EOT
           mkdir -p ~/.local/share/godot/export_templates
           mv /root/.local/share/godot/export_templates/${GODOT_VERSION}.stable ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable
@@ -136,11 +208,29 @@ jobs:
           echo "${GODOT_VERSION}.stable" > android/.build_version
           touch android/build/.gdignore
 
-      - name: Make it a real Quest VR app (manifest flags + OpenXR loader)
+      - name: Add the OpenXR loader library
+        run: |
+          # The OpenXR loader (libopenxr_loader.so) is not in Godot's template. Take Khronos' build
+          # of it out of the official AAR and ship it as a plain native library.
+          F=android/build/build.gradle
+          mkdir -p android/build/extra_jni/arm64-v8a
+          curl -sSL --retry 8 --retry-delay 15 --retry-all-errors -o /tmp/loader.aar \
+            https://repo1.maven.org/maven2/org/khronos/openxr/openxr_loader_for_android/1.0.34/openxr_loader_for_android-1.0.34.aar
+          unzip -j -o /tmp/loader.aar "prefab/modules/openxr_loader/libs/android.arm64-v8a/libopenxr_loader.so" -d android/build/extra_jni/arm64-v8a
+          ls -la android/build/extra_jni/arm64-v8a
+          test -s android/build/extra_jni/arm64-v8a/libopenxr_loader.so || { echo "FAILED to get the OpenXR loader"; exit 1; }
+          grep -q "extra_jni" $F || cat >> $F <<'GRADLE'
+
+          android { sourceSets { main { jniLibs.srcDir 'extra_jni' } } }
+          GRADLE
+
+      - name: Make it a real Quest VR app (manifest flags)
+        if: matrix.target == 'quest'
         run: |
           # Headless export does not run the OpenXR Vendors export hooks, so without this the
           # APK is a flat 2D window on Quest. Add what Quest needs by hand.
           M=android/build/AndroidManifest.xml
+          F=android/build/build.gradle
           grep -q "com.oculus.intent.category.VR" $M || sed -i '/android.intent.category.LAUNCHER/a <category android:name="com.oculus.intent.category.VR" /><category android:name="org.khronos.openxr.intent.category.IMMERSIVE_HMD" />' $M
           grep -q "android.hardware.vr.headtracking" $M || sed -i '0,/<application/s//<uses-feature android:name="android.hardware.vr.headtracking" android:required="true" android:version="1" \/>\n<application/' $M
           grep -q "com.oculus.supportedDevices" $M || sed -i '0,/<\/application>/s//<meta-data android:name="com.oculus.supportedDevices" android:value="quest|quest2|quest3|quest3s|questpro" \/>\n<\/application>/' $M
@@ -148,21 +238,11 @@ jobs:
           for k in com.oculus.intent.category.VR IMMERSIVE_HMD android.hardware.vr.headtracking com.oculus.supportedDevices; do
             grep -q "$k" $M || { echo "FAILED to add $k to the manifest"; exit 1; }
           done
-          F=android/build/build.gradle
-          # The OpenXR loader (libopenxr_loader.so) is not in Godot's template. Take Khronos' build
-          # of it out of the official AAR and ship it as a plain native library.
-          mkdir -p android/build/extra_jni/arm64-v8a
-          curl -sSL --retry 8 --retry-delay 15 --retry-all-errors -o /tmp/loader.aar \
-            https://repo1.maven.org/maven2/org/khronos/openxr/openxr_loader_for_android/1.0.34/openxr_loader_for_android-1.0.34.aar
-          unzip -j -o /tmp/loader.aar "prefab/modules/openxr_loader/libs/android.arm64-v8a/libopenxr_loader.so" -d android/build/extra_jni/arm64-v8a
-          ls -la android/build/extra_jni/arm64-v8a
-          test -s android/build/extra_jni/arm64-v8a/libopenxr_loader.so || { echo "FAILED to get the OpenXR loader"; exit 1; }
           # Godot writes src/debug/AndroidManifest.xml itself during export and its activity replaces
           # ours, so patch that file from inside Gradle (which runs right after Godot writes it).
           grep -q "oculus.intent.category.VR" $F || cat >> $F <<'GRADLE'
 
-          // ---- Quest VR: ship the OpenXR loader and add the VR launch categories ----
-          android { sourceSets { main { jniLibs.srcDir 'extra_jni' } } }
+          // ---- Quest VR: add the VR launch categories ----
           ["debug", "release"].each { String bt ->
               def gm = file("src/${bt}/AndroidManifest.xml")
               if (gm.exists()) {
@@ -248,7 +328,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: /github/home/.gradle
-          key: gradle-${{ runner.os }}-v1
+          key: gradle-${{ runner.os }}-${{ matrix.target }}-v1
           restore-keys: gradle-${{ runner.os }}-
 
       - name: Export the APK
@@ -256,7 +336,7 @@ jobs:
           mkdir -p build
           # Maven Central sometimes answers 429 (too many requests); retry a few times.
           for attempt in 1 2 3 4; do
-            godot --headless --verbose --export-debug "Quest" build/GorillaTag.apk && [ -f build/GorillaTag.apk ] && break
+            godot --headless --verbose --export-debug "${{ matrix.preset }}" build/GorillaTag.apk && [ -f build/GorillaTag.apk ] && break
             echo "Export attempt $attempt failed, waiting before retry..."
             sleep $((attempt * 45))
           done
@@ -264,6 +344,7 @@ jobs:
           test -f build/GorillaTag.apk
 
       - name: Check the APK is a real VR app (prints the manifest)
+        if: matrix.target == 'quest'
         run: |
           echo "=== all manifests"; find android/build -name AndroidManifest.xml | head -30
           for f in $(find android/build -name AndroidManifest.xml | head -30); do echo "--- $f"; grep -c "com.oculus.intent.category.VR" $f || true; done
@@ -287,5 +368,5 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: GorillaTag-quest-apk
+          name: GorillaTag-${{ matrix.target }}-apk
           path: build/GorillaTag.apk
