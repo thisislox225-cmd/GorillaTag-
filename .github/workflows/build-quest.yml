@@ -242,9 +242,10 @@ jobs:
       - name: Check the APK is a real VR app (prints the manifest)
         run: |
           echo "=== all manifests"; find android/build -name AndroidManifest.xml | head -30
-          for f in $(find android/build -name AndroidManifest.xml | head -30); do echo "--- $f"; grep -c "com.oculus.intent.category.VR" $f; done
+          for f in $(find android/build -name AndroidManifest.xml | head -30); do echo "--- $f"; grep -c "com.oculus.intent.category.VR" $f || true; done
           echo "=== build.gradle flavors/deps"; grep -n "flavor\|Flavor\|implementation\|dependencies\|dimension" android/build/build.gradle | head -60
           echo "=== merged manifest in build output"; find android/build -path "*merged_manifest*" -name "*.xml" | head
+          echo "=== source manifest after export"; grep -n "category\|headtracking\|supportedDevices" android/build/AndroidManifest.xml || true; grep -n "implementation" android/build/build.gradle | head
           AAPT=$(ls /usr/lib/android-sdk/build-tools/*/aapt2 2>/dev/null | tail -1)
           [ -z "$AAPT" ] && AAPT=$(find / -name aapt2 -type f 2>/dev/null | head -1)
           echo "aapt2: $AAPT"
