@@ -194,7 +194,15 @@ jobs:
           ls export_presets.cfg && head -5 export_presets.cfg
 
       - name: Import assets
-        run: godot --headless --verbose --import || true
+        run: |
+          # Run the import twice: the first pass registers the OpenXR Vendors GDExtension and the
+          # editor plugin, the second pass loads them (without this the APK is not a VR app).
+          godot --headless --verbose --import || true
+          godot --headless --verbose --import || true
+          echo "--- project.godot plugin section"; grep -n "editor_plugins" -A2 project.godot || echo "NOT ENABLED"
+          echo "--- extension list"; cat .godot/extension_list.cfg || echo "NO extension_list.cfg"
+          echo "--- addon libraries"; find addons/godotopenxrvendors -name "*.so" | head -20
+          echo "--- addon manifests"; find addons/godotopenxrvendors -name "*.xml" -o -name "*.aar" | head -20
 
       - name: Cache Gradle downloads
         uses: actions/cache@v4
