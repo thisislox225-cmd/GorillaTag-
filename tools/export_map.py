@@ -61,7 +61,13 @@ for o in objs:
     o.hide_viewport = False
     o.hide_render = False
 print("=== OBJECTS exported:", len(objs))
+KEYS = ("computer", "keyboard", "stump", "treeroom", "tree_room", "spawn", "monitor", "key", "enter", "delete", "option", "random", "rooms", "turn")
+names = sorted({o.name for o in objs})
+print("=== ALL OBJECT NAMES (%d)" % len(names))
+print("NAMES", " | ".join(names))
 for o in objs:
+    if not any(k in o.name.lower() for k in KEYS) and not (o.parent and any(k in o.parent.name.lower() for k in KEYS)):
+        continue
     w = o.matrix_world.translation
     print("OBJ", o.type, repr(o.name), "(%.3f, %.3f, %.3f)" % (w.x, w.y, w.z), "parent=" + (o.parent.name if o.parent else "-"))
 

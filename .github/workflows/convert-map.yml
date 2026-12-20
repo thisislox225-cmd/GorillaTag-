@@ -45,7 +45,8 @@ jobs:
           mkdir -p build
           find /tmp/rel -iname "*.blend" | while read -r B; do
             echo "##### $B"
-            blender -b "$B" --python tools/export_map.py -- "$PWD/build/map.glb" 2>&1 | tee /tmp/blender.log | grep -v "^Warning\|^Read " | head -500
+            blender -b "$B" --python tools/export_map.py -- "$PWD/build/map.glb" > /tmp/blender.log 2>&1 || true
+            grep -v "^Warning\|^Read \|^IMAGE" /tmp/blender.log | cut -c1-6000 | head -300
             if [ -s build/map.glb ] && grep -q "TARGET COLLECTION: " /tmp/blender.log && ! grep -q "TARGET COLLECTION: None" /tmp/blender.log; then echo "USING $B"; break; fi
             rm -f build/map.glb
           done
