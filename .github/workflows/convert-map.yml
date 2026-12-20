@@ -1,0 +1,50 @@
+# Converts the Gorilla Tag Blender project (the "Maps" collection) into a GLB the game can load.
+# Run it by hand: Actions -> Convert map -> Run workflow. The result is committed to
+# assets/map/GorillaTagMap_new.glb.
+name: Convert map
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_repo:
+        description: "GitHub repo holding the .blend"
+        default: "gavinmann2021/Gorilla-Tag-files"
+      blend_path:
+        description: "Path of the .blend inside that repo"
+        default: "Blender Project/GorillaTag.blend"
+
+permissions:
+  contents: write
+
+jobs:
+  convert:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Blender
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq blender
+          blender --version | head -2
+
+      - name: Get the Blender project
+        run: git clone --depth 1 "https://github.com/${{ inputs.source_repo }}" /tmp/src
+
+      - name: Export the Maps collection
+        run: |
+          mkdir -p build
+          blender -b "/tmp/src/${{ inputs.blend_path }}" --python tools/export_map.py -- "$PWD/build/map.glb" 2>&1 | tee /tmp/blender.log | grep -v "^Warning\|^Read " | head -400
+          test -s build/map.glb
+
+      - name: Commit the GLB
+        run: |
+          mkdir -p assets/map
+          cp build/map.glb assets/map/GorillaTagMap_new.glb
+          ls -la assets/map
+          git config user.name "github-actions"
+          git config user.email "actions@users.noreply.github.com"
+          git add -f assets/map/GorillaTagMap_new.glb
+          git commit -m "Converted map from the Blender project" || echo "nothing to commit"
+          git pull --rebase origin ${{ github.ref_name }} || true
+          git push origin HEAD:${{ github.ref_name }}
