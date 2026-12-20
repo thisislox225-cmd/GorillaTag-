@@ -140,21 +140,14 @@ jobs:
         run: |
           # Headless export does not run the OpenXR Vendors export hooks, so without this the
           # APK is a flat 2D window on Quest. Add what Quest needs by hand.
-          python3 - <<'PY'
-          import re
-          p = "android/build/AndroidManifest.xml"
-          s = open(p).read()
-          if "com.oculus.intent.category.VR" not in s:
-              s, n = re.subn(r'(<category\s+android:name="android.intent.category.LAUNCHER"\s*/>)',
-                  r'\1\n                <category android:name="com.oculus.intent.category.VR" />\n                <category android:name="org.khronos.openxr.intent.category.IMMERSIVE_HMD" />', s, count=1)
-              assert n == 1, "LAUNCHER category not found in manifest template"
-          if "android.hardware.vr.headtracking" not in s:
-              s = re.sub(r'(<application\b)', '<uses-feature android:name="android.hardware.vr.headtracking" android:required="true" android:version="1" />\n    \\1', s, count=1)
-          if "com.oculus.supportedDevices" not in s:
-              s = s.replace("</application>", '    <meta-data android:name="com.oculus.supportedDevices" android:value="quest|quest2|quest3|quest3s|questpro" />\n    </application>', 1)
-          open(p, "w").write(s)
-          print(s)
-          PY
+          M=android/build/AndroidManifest.xml
+          grep -q "com.oculus.intent.category.VR" $M || sed -i '/android.intent.category.LAUNCHER/a <category android:name="com.oculus.intent.category.VR" /><category android:name="org.khronos.openxr.intent.category.IMMERSIVE_HMD" />' $M
+          grep -q "android.hardware.vr.headtracking" $M || sed -i '0,/<application/s//<uses-feature android:name="android.hardware.vr.headtracking" android:required="true" android:version="1" \/>\n<application/' $M
+          grep -q "com.oculus.supportedDevices" $M || sed -i '0,/<\/application>/s//<meta-data android:name="com.oculus.supportedDevices" android:value="quest|quest2|quest3|quest3s|questpro" \/>\n<\/application>/' $M
+          cat $M
+          for k in com.oculus.intent.category.VR IMMERSIVE_HMD android.hardware.vr.headtracking com.oculus.supportedDevices; do
+            grep -q "$k" $M || { echo "FAILED to add $k to the manifest"; exit 1; }
+          done
           F=android/build/build.gradle
           grep -q openxr_loader_for_android $F || sed -i '0,/^dependencies {/s//dependencies {\n    implementation "org.khronos.openxr:openxr_loader_for_android:1.0.34"/' $F
           grep -n "openxr_loader" $F || { echo "FAILED to add the OpenXR loader"; sed -n 1,80p $F; exit 1; }
