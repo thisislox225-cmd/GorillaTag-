@@ -9,9 +9,9 @@ on:
       source_repo:
         description: "GitHub repo holding the .blend"
         default: "gavinmann2021/Gorilla-Tag-files"
-      blend_path:
-        description: "Path of the .blend inside that repo"
-        default: "Blender Project/GorillaTag.blend"
+      release_tag:
+        description: "Release tag whose files hold the map"
+        default: "V0.1.0-Map"
 
 permissions:
   contents: write
@@ -28,13 +28,27 @@ jobs:
           sudo apt-get install -y -qq blender
           blender --version | head -2
 
-      - name: Get the Blender project
-        run: git clone --depth 1 "https://github.com/${{ inputs.source_repo }}" /tmp/src
+      - name: Download the release files
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p /tmp/rel
+          gh release view "${{ inputs.release_tag }}" --repo "${{ inputs.source_repo }}" --json assets -q '.assets[]|.name+"  "+(.size|tostring)'
+          gh release download "${{ inputs.release_tag }}" --repo "${{ inputs.source_repo }}" --dir /tmp/rel
+          cd /tmp/rel
+          for z in *.zip; do [ -f "$z" ] && unzip -q -o "$z" -d "/tmp/rel/unz_${z%.zip}"; done || true
+          find /tmp/rel -type f | head -50
+          ls -la /tmp/rel
 
       - name: Export the Maps collection
         run: |
           mkdir -p build
-          blender -b "/tmp/src/${{ inputs.blend_path }}" --python tools/export_map.py -- "$PWD/build/map.glb" 2>&1 | tee /tmp/blender.log | grep -v "^Warning\|^Read " | head -400
+          find /tmp/rel -iname "*.blend" | while read -r B; do
+            echo "##### $B"
+            blender -b "$B" --python tools/export_map.py -- "$PWD/build/map.glb" 2>&1 | tee /tmp/blender.log | grep -v "^Warning\|^Read " | head -500
+            if [ -s build/map.glb ] && grep -q "TARGET COLLECTION: " /tmp/blender.log && ! grep -q "TARGET COLLECTION: None" /tmp/blender.log; then echo "USING $B"; break; fi
+            rm -f build/map.glb
+          done
           test -s build/map.glb
 
       - name: Commit the GLB
