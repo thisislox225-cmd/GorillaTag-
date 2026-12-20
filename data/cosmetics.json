@@ -23,6 +23,12 @@
       ]
     },
     {
+      "id": "owner_tag", "name": "OWNER Tag", "slot": "above", "owner_only": true,
+      "parts": [
+        {"shape": "sprite", "texture": "res://assets/cosmetics/owner_tag.png", "size": [0.5, 0.119, 0], "pos": [0, 0.72, 0]}
+      ]
+    },
+    {
       "id": "sample_cape", "name": "Cape (sample, needs PlayFab)", "slot": "back",
       "parts": [
         {"shape": "box", "size": [0.5, 0.7, 0.02], "pos": [0, 0.05, -0.2], "rot": [8, 0, 0], "color": "#7a1fd1"}

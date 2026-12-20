@@ -98,7 +98,35 @@ func _vec(a: Variant, fallback: Vector3) -> Vector3:
     return fallback
 
 
+func _build_sprite(p: Dictionary) -> MeshInstance3D:
+    ## A flat picture that always turns to face whoever is looking at it (name tags, titles).
+    ## "texture": res:// path, "size": [width, height] in metres, "pos": where it floats.
+    var size := _vec(p.get("size", null), Vector3(0.5, 0.12, 0.0))
+    var q := QuadMesh.new()
+    q.size = Vector2(size.x, size.y)
+    var mat := StandardMaterial3D.new()
+    var tex_path := str(p.get("texture", ""))
+    if tex_path != "" and ResourceLoader.exists(tex_path):
+        mat.albedo_texture = load(tex_path) as Texture2D
+    mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+    mat.alpha_scissor_threshold = 0.4
+    mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+    mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+    mat.billboard_mode = BaseMaterial3D.BILLBOARD_FIXED_Y
+    mat.billboard_keep_scale = true
+    mat.disable_fog = true
+    mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+    var mi := MeshInstance3D.new()
+    mi.mesh = q
+    mi.material_override = mat
+    mi.position = _vec(p.get("pos", null), Vector3.ZERO)
+    mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    return mi
+
+
 func _build_part(p: Dictionary) -> MeshInstance3D:
+    if str(p.get("shape", "")) == "sprite":
+        return _build_sprite(p)
     var size := _vec(p.get("size", null), Vector3(0.1, 0.1, 0.1))
     var mesh: Mesh
     match str(p.get("shape", "sphere")):

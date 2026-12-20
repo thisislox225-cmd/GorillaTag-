@@ -282,7 +282,7 @@ func _solve_arm(side: int, target_world: Vector3) -> void:
 # ----------------------------------------------------------------------
 func _slot_bone(slot: String) -> int:
     match slot:
-        "head", "face":
+        "head", "face", "above":
             return b_head
         "back":
             return b_body if b_body >= 0 else b_head

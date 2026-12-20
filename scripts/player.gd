@@ -339,7 +339,10 @@ func _process(delta: float) -> void:
         eyes.visible = infected
     if name_tag != null:
         name_tag.visible = _have_net_pose
-        name_tag.global_position = head_xf.origin + Vector3(0.0, 0.55, 0.0)
+        var tag_up := 0.55
+        if avatar != null and (avatar.get("cosmetic_ids") as Array).has("owner_tag"):
+            tag_up = 0.83                    # leave room for the floating OWNER sign
+        name_tag.global_position = head_xf.origin + Vector3(0.0, tag_up, 0.0)
 
 
 func _poll_flashlight_button() -> void:
