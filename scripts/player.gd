@@ -298,7 +298,7 @@ func _physics_process(delta: float) -> void:
         _xr_move(delta)
     else:
         _desktop_move(delta)
-    if body.global_position.y < Config.KILL_Y:
+    if body.global_position.y < Config.KILL_Y or body.global_position.length() > Config.MAP_RADIUS:
         _respawn()
     _capture_pose()
     net_accum += delta

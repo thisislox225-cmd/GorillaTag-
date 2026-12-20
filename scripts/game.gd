@@ -215,7 +215,6 @@ func _build_world() -> void:
     map_root = scene.instantiate()
     add_child(map_root)
     _strip_lights_and_cameras(map_root)
-    _hide_map_nodes(map_root)
     _build_map_collision(map_root)
     _build_stump_light()
 
@@ -258,17 +257,9 @@ func _strip_lights_and_cameras(n: Node) -> void:
             _strip_lights_and_cameras(c)
 
 
-func _hide_map_nodes(root: Node) -> void:
-    ## The Blender project has a huge sky ball around the map: it would ruin the night.
-    for nm in Config.HIDDEN_MAP_NODES:
-        var n := root.find_child(nm, true, false)
-        if n is Node3D:
-            (n as Node3D).visible = false
-
-
 func _collect_meshes(n: Node, out: Array) -> void:
     for c in n.get_children():
-        if c is MeshInstance3D and (c as Node3D).visible:
+        if c is MeshInstance3D and str(c.name) != Config.SKY_NODE:
             out.append(c)
         _collect_meshes(c, out)
 

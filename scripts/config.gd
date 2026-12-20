@@ -58,8 +58,10 @@ const STUMP_SAFE_BELOW := 1.5                     # safe zone goes this far belo
 const STUMP_SAFE_ABOVE := 6.0                     # ...and this far above it
 # Meshes using these materials get no collision (foliage you shouldn't stick to)
 const NO_COLLISION_MATERIALS := ["leaves", "bush", "branch"]
-# Nodes of the map that are hidden and have no collision (the big sky ball of the Blender project)
-const HIDDEN_MAP_NODES := ["Sphere"]
+# The big sky ball (daytime clouds) around the map: drawn, but you cannot stand on or hit it.
+# horror.gd dims it at night. Past MAP_RADIUS you are outside the world and get put back.
+const SKY_NODE := "Sphere"
+const MAP_RADIUS := 335.0
 # The stump computer: where you stand before joining a room (found from the map data).
 # The rig is lowered a little so the keyboard sits at hand height for a standing player.
 const COMPUTER_STAND := Vector3(68.22, 11.30, -82.69)

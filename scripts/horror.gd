@@ -92,8 +92,36 @@ func _update_day(delta: float) -> void:
         moon.light_color = (_night["sun"] as Color).lerp(DAY_SUN, k)
 
 
+var _sky_mats: Array = []          # [material, original emission energy]
+var _sky_tried := false
+
+
+func _update_sky() -> void:
+    ## The map's sky ball is the daytime clouds: full brightness by day, nearly black at night.
+    if not _sky_tried and game.map_root != null:
+        _sky_tried = true
+        var sky := game.map_root.find_child(Config.SKY_NODE, true, false) as MeshInstance3D
+        if sky != null and sky.mesh != null:
+            sky.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+            for s in sky.mesh.get_surface_count():
+                var m := sky.mesh.surface_get_material(s) as StandardMaterial3D
+                if m == null:
+                    continue
+                var mc := m.duplicate() as StandardMaterial3D
+                mc.disable_fog = true
+                sky.set_surface_override_material(s, mc)
+                _sky_mats.append([mc, mc.emission_energy_multiplier, mc.albedo_color])
+    var k := smoothstep(0.0, 1.0, day)
+    var f := lerpf(0.04, 1.0, k)
+    for e in _sky_mats:
+        var mm: StandardMaterial3D = e[0]
+        mm.emission_energy_multiplier = float(e[1]) * f
+        mm.albedo_color = (e[2] as Color) * Color(f, f, f, 1.0)
+
+
 func _process(delta: float) -> void:
     _update_day(delta)
+    _update_sky()
     var me := _local()
     if me == null:
         return
