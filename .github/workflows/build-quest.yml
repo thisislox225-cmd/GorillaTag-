@@ -245,6 +245,9 @@ jobs:
           for f in $(find android/build -name AndroidManifest.xml | head -30); do echo "--- $f"; grep -c "com.oculus.intent.category.VR" $f || true; done
           echo "=== build.gradle flavors/deps"; grep -n "flavor\|Flavor\|implementation\|dependencies\|dimension" android/build/build.gradle | head -60
           echo "=== merged manifest in build output"; find android/build -path "*merged_manifest*" -name "*.xml" | head
+          echo "=== debug manifest"; cat android/build/src/debug/AndroidManifest.xml
+          echo "=== merger report"; grep -n "VR\|IMMERSIVE\|category\|ERROR\|removed\|Rejected" android/build/build/outputs/logs/manifest-merger-standardDebug-report.txt | head -40 || true
+          echo "=== merged intent filters"; grep -n "category" android/build/build/intermediates/merged_manifests/standardDebug/AndroidManifest.xml || true
           echo "=== source manifest after export"; grep -n "category\|headtracking\|supportedDevices" android/build/AndroidManifest.xml || true; grep -n "implementation" android/build/build.gradle | head
           AAPT=$(ls /usr/lib/android-sdk/build-tools/*/aapt2 2>/dev/null | tail -1)
           [ -z "$AAPT" ] && AAPT=$(find / -name aapt2 -type f 2>/dev/null | head -1)
