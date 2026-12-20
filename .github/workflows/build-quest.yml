@@ -196,11 +196,24 @@ jobs:
       - name: Import assets
         run: godot --headless --verbose --import || true
 
+      - name: Cache Gradle downloads
+        uses: actions/cache@v4
+        with:
+          path: /github/home/.gradle
+          key: gradle-${{ runner.os }}-v1
+          restore-keys: gradle-${{ runner.os }}-
+
       - name: Export the APK
         run: |
           mkdir -p build
-          godot --headless --verbose --export-debug "Quest" build/GorillaTag.apk
+          # Maven Central sometimes answers 429 (too many requests); retry a few times.
+          for attempt in 1 2 3 4; do
+            godot --headless --verbose --export-debug "Quest" build/GorillaTag.apk && [ -f build/GorillaTag.apk ] && break
+            echo "Export attempt $attempt failed, waiting before retry..."
+            sleep $((attempt * 45))
+          done
           ls -la build
+          test -f build/GorillaTag.apk
 
       - uses: actions/upload-artifact@v4
         with:
