@@ -215,6 +215,18 @@ jobs:
           ls -la build
           test -f build/GorillaTag.apk
 
+      - name: Check the APK is a real VR app (prints the manifest)
+        run: |
+          AAPT=$(ls /usr/lib/android-sdk/build-tools/*/aapt2 2>/dev/null | tail -1)
+          [ -z "$AAPT" ] && AAPT=$(find / -name aapt2 -type f 2>/dev/null | head -1)
+          echo "aapt2: $AAPT"
+          $AAPT dump xmltree --file AndroidManifest.xml build/GorillaTag.apk > /tmp/manifest.txt || true
+          cat /tmp/manifest.txt
+          for k in com.oculus.intent.category.VR org.khronos.openxr.intent.category.IMMERSIVE_HMD com.oculus.supportedDevices; do
+            grep -q "$k" /tmp/manifest.txt && echo "FOUND $k" || echo "MISSING $k"
+          done
+          unzip -l build/GorillaTag.apk | grep -i "libgodotopenxrvendors\|openxr_loader\|libopenxr" || echo "MISSING vendors native libs"
+
       - uses: actions/upload-artifact@v4
         with:
           name: GorillaTag-quest-apk
