@@ -15,6 +15,7 @@ const MenuVRScript := preload("res://scripts/menu_vr.gd")
 const StalkerScript := preload("res://scripts/stalker.gd")
 const ComputerScript := preload("res://scripts/computer.gd")
 const VoiceScript := preload("res://scripts/voice.gd")
+const MusicScript := preload("res://scripts/music.gd")
 const MAP_PATH := "res://assets/map/GorillaTagMap.glb"
 const BANS_PATH := "user://bans.json"
 const ADMIN_LOG_PATH := "user://admin_log.txt"
@@ -186,6 +187,13 @@ func _build_world() -> void:
     horror.set("env", env)
     horror.name = "Horror"
     add_child(horror)
+    if mode != "server":
+        var music := Node.new()
+        music.set_script(MusicScript)
+        music.set("game", self)
+        music.set("horror", horror)
+        music.name = "Music"
+        add_child(music)
 
     var scene := load(MAP_PATH) as PackedScene
     if scene == null:

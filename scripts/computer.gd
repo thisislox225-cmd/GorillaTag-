@@ -23,7 +23,7 @@ const KEY_NAMES := [
     "RandomRoom", "delete", "enter", "option_1", "option_2", "option_3",
     "up", "down", "rooms", "turn",
 ]
-const ENTRIES := ["ROOM", "NAME", "COLOR", "TURN", "MIC", "QUEUE", "GROUP", "VOICE", "ITEMS", "CREDITS"]
+const ENTRIES := ["ROOM", "NAME", "COLOR", "TURN", "MIC", "QUEUE", "GROUP", "VOICE", "MUSIC", "ITEMS", "CREDITS"]
 
 const FG := Color(1.0, 1.0, 1.0)
 const DIM := Color(0.75, 0.9, 0.75)
@@ -279,6 +279,10 @@ func _type(k: String) -> void:
             if ch >= "1" and ch <= "9":
                 Settings.turn_speed = int(ch)
                 Settings.save_settings()
+        "MUSIC":
+            if ch >= "0" and ch <= "9":
+                Settings.music_volume = int(ch)
+                Settings.save_settings()
 
 
 func _delete() -> void:
@@ -365,6 +369,11 @@ func _option(n: int) -> void:
                 Settings.voice_on = false
             else:
                 Settings.voice_far = not Settings.voice_far
+            Settings.save_settings()
+        "MUSIC":
+            Settings.music_volume = clampi(Settings.music_volume + (1 if n == 1 else -1 if n == 2 else 0), 0, 9)
+            if n == 3:
+                Settings.music_volume = 0 if Settings.music_volume > 0 else 6
             Settings.save_settings()
         "ITEMS":
             var count: int = Cosmetics.order.size()
@@ -492,6 +501,9 @@ func _draw_page(entry: String) -> void:
         "VOICE":
             lines = ["VOICE CHAT: " + ("ON" if Settings.voice_on else "OFF"), "OPTION 1: HEAR OTHERS", "OPTION 2: MUTE EVERYONE",
                 "OPTION 3: HEARING RANGE", "", "RANGE: " + ("FAR" if Settings.voice_far else "NEAR")]
+        "MUSIC":
+            lines = ["MUSIC VOLUME: %d" % Settings.music_volume, "OPTION 1: LOUDER", "OPTION 2: QUIETER", "OPTION 3: MUTE OR UNMUTE", "",
+                "PRESS A NUMBER KEY 0-9 TO SET IT."]
         "ITEMS":
             lines = ["OPTION 1: PREVIOUS  OPTION 2: NEXT", "OPTION 3: WEAR OR REMOVE", ""]
             var count: int = Cosmetics.order.size()

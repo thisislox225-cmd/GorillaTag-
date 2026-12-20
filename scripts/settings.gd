@@ -15,6 +15,7 @@ var turn_speed := 5                 # 1-9
 var mic_mode := "on"                # off | on | ptt
 var voice_on := true
 var voice_far := false
+var music_volume := 6                # 0-9
 var queue := "default"              # default | casual | competitive
 var group := ""
 
@@ -37,6 +38,7 @@ func load_settings() -> void:
     mic_mode = str(cfg.get_value("s", "mic_mode", mic_mode))
     voice_on = bool(cfg.get_value("s", "voice_on", voice_on))
     voice_far = bool(cfg.get_value("s", "voice_far", voice_far))
+    music_volume = clampi(int(cfg.get_value("s", "music_volume", music_volume)), 0, 9)
     queue = str(cfg.get_value("s", "queue", queue))
     group = str(cfg.get_value("s", "group", group))
 
@@ -51,6 +53,7 @@ func save_settings() -> void:
     cfg.set_value("s", "mic_mode", mic_mode)
     cfg.set_value("s", "voice_on", voice_on)
     cfg.set_value("s", "voice_far", voice_far)
+    cfg.set_value("s", "music_volume", music_volume)
     cfg.set_value("s", "queue", queue)
     cfg.set_value("s", "group", group)
     cfg.save(PATH)
