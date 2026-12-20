@@ -41,7 +41,6 @@ var _flash_prev := false
 var eyes: OmniLight3D
 var color_rgb: Array = []
 var _snap_ready := true
-var name_tag: Label3D
 var body_shape: CollisionShape3D
 var ready_to_play := false
 var velocity := Vector3.ZERO
@@ -67,19 +66,10 @@ func _ready() -> void:
         avatar.set("skin_index", peer_id)
         avatar.set("cosmetic_ids", cosmetic_ids)
         avatar.set("custom_color", color_rgb)
+        avatar.set("chest_text", display_name + ("  [%s]" % role.to_upper() if role == "owner" or role == "mod" else ""))
+        avatar.set("chest_color", Color(1.0, 0.85, 0.3) if role == "owner" else (Color(0.6, 0.9, 1.0) if role == "mod" else Color.WHITE))
         add_child(avatar)
         avatar.top_level = true
-        if not is_local:
-            name_tag = Label3D.new()
-            name_tag.font_size = 56
-            name_tag.pixel_size = 0.0008
-            name_tag.outline_size = 10
-            name_tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-            name_tag.no_depth_test = false
-            name_tag.top_level = true
-            name_tag.text = display_name + ("  [%s]" % role.to_upper() if role == "owner" or role == "mod" else "")
-            name_tag.modulate = Color(1.0, 0.85, 0.3) if role == "owner" else (Color(0.6, 0.9, 1.0) if role == "mod" else Color.WHITE)
-            add_child(name_tag)
     if is_local:
         _setup_local()
     _build_lights()
@@ -337,12 +327,6 @@ func _process(delta: float) -> void:
         flashlight.visible = flash_on and not infected
         eyes.global_position = head_xf.origin + head_xf.basis * Vector3(0.0, 0.0, -0.2)
         eyes.visible = infected
-    if name_tag != null:
-        name_tag.visible = _have_net_pose
-        var tag_up := 0.55
-        if avatar != null and (avatar.get("cosmetic_ids") as Array).has("owner_tag"):
-            tag_up = 0.83                    # leave room for the floating OWNER sign
-        name_tag.global_position = head_xf.origin + Vector3(0.0, tag_up, 0.0)
 
 
 func _poll_flashlight_button() -> void:

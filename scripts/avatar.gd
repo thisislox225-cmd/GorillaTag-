@@ -42,6 +42,11 @@ var eye_rest := Vector3.ZERO    # eye anchor in avatar-local space at rest (scal
 var _yaw := Basis.IDENTITY
 var b_body := -1
 var cosmetic_ids: Array = []
+var chest_text := ""
+var chest_color := Color.WHITE
+const NAME_FONT := "res://assets/fonts/Tiny5-Regular.ttf"
+const CHEST_POS := Vector3(0.0, 0.1, 0.26)   # on the front of the chest, in the gorilla's frame
+var _chest_att: Node
 var _cos_nodes: Array = []
 
 
@@ -61,6 +66,7 @@ func _ready() -> void:
     _compute_rest()
     _apply_skin()
     set_cosmetics(cosmetic_ids)
+    set_chest_text(chest_text, chest_color)
     visible = false     # hidden until the first pose arrives
 
 
@@ -291,6 +297,41 @@ func _slot_bone(slot: String) -> int:
         "hand_r":
             return b_hand[1]
     return b_head
+
+
+func set_chest_text(text: String, color: Color = Color.WHITE) -> void:
+    ## The player's name, written on the chest. It is stuck to the chest bone, so it
+    ## faces the way the chest faces (not the viewer), and is only readable from the front.
+    chest_text = text
+    chest_color = color
+    if is_instance_valid(_chest_att):
+        _chest_att.queue_free()
+    _chest_att = null
+    if sk == null or text == "" or b_body < 0:
+        return
+    var att := BoneAttachment3D.new()
+    att.name = "ChestName"
+    sk.add_child(att)
+    att.bone_name = sk.get_bone_name(b_body)
+    var bone_in_avatar := global_transform.affine_inverse() * sk.global_transform * sk.get_bone_global_rest(b_body)
+    var holder := Node3D.new()
+    holder.transform = Transform3D(bone_in_avatar.basis.inverse(), Vector3.ZERO)
+    att.add_child(holder)
+    var label := Label3D.new()
+    if ResourceLoader.exists(NAME_FONT):
+        label.font = load(NAME_FONT) as Font
+    label.text = text
+    label.font_size = 48
+    label.pixel_size = 0.0011
+    label.outline_size = 10
+    label.outline_modulate = Color.BLACK
+    label.modulate = color
+    label.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+    label.billboard = BaseMaterial3D.BILLBOARD_DISABLED
+    label.double_sided = false
+    label.position = CHEST_POS
+    holder.add_child(label)
+    _chest_att = att
 
 
 func set_cosmetics(ids: Array) -> void:
