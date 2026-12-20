@@ -25,6 +25,7 @@ const SKIN_TILE := 1.6
 
 var local_view := false
 var skin_index := 0
+var custom_color: Array = []        # [r, g, b] 0-9, or empty for the stock skin
 var infected := false
 
 var sk: Skeleton3D
@@ -128,6 +129,12 @@ func _compute_rest() -> void:
 # ----------------------------------------------------------------------
 # Skins
 # ----------------------------------------------------------------------
+func set_tint(rgb: Array) -> void:
+    custom_color = rgb.duplicate()
+    if body_mesh != null:
+        _apply_skin()
+
+
 func set_infected(v: bool) -> void:
     infected = v
     if body_mesh != null:
@@ -140,9 +147,12 @@ func _apply_skin() -> void:
     var skin_name: String = INFECTED_SKIN if infected else SKINS[absi(skin_index) % SKINS.size()]
     var tex := load(SKIN_DIR + skin_name + ".png") as Texture2D
     var mat := StandardMaterial3D.new()
-    mat.albedo_texture = tex
-    mat.uv1_triplanar = true
-    mat.uv1_scale = Vector3.ONE * SKIN_TILE
+    if not infected and custom_color.size() == 3:
+        mat.albedo_color = Color(0.08 + 0.92 * float(custom_color[0]) / 9.0, 0.08 + 0.92 * float(custom_color[1]) / 9.0, 0.08 + 0.92 * float(custom_color[2]) / 9.0)
+    else:
+        mat.albedo_texture = tex
+        mat.uv1_triplanar = true
+        mat.uv1_scale = Vector3.ONE * SKIN_TILE
     mat.roughness = 0.75
     if infected:
         mat.emission_enabled = true

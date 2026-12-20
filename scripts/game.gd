@@ -13,6 +13,8 @@ const PlayerScript := preload("res://scripts/player.gd")
 const MenuScript := preload("res://scripts/menu.gd")
 const MenuVRScript := preload("res://scripts/menu_vr.gd")
 const StalkerScript := preload("res://scripts/stalker.gd")
+const ComputerScript := preload("res://scripts/computer.gd")
+const VoiceScript := preload("res://scripts/voice.gd")
 const MAP_PATH := "res://assets/map/GorillaTagMap.glb"
 const BANS_PATH := "user://bans.json"
 const ADMIN_LOG_PATH := "user://admin_log.txt"
@@ -20,6 +22,8 @@ const ADMIN_LOG_PATH := "user://admin_log.txt"
 var mode: String = Config.DEFAULT_MODE
 var address: String = Config.DEFAULT_ADDRESS
 var xr_active := false
+var computer: Node3D
+var voice: Node
 
 # Room
 var room_kind := ""             # public | private | owner
@@ -64,6 +68,10 @@ func _ready() -> void:
     _parse_args()
     _setup_xr()
     _build_world()
+    voice = VoiceScript.new()
+    voice.name = "Voice"
+    voice.set("game", self)
+    add_child(voice)
     _connect_signals()
     _load_bans()
     if mode == "server":
@@ -71,15 +79,18 @@ func _ready() -> void:
         return
     _build_menu_rig()
     _build_menu()
-    _open_menu()
+    _close_menu()          # the computer in the stump is the menu now (left menu button still opens the old panel)
+    Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
     if PlayFab.is_configured():
-        menu.set_status("Signing in...")
+        _status("Signing in...")
     var ok := await PlayFab.login()
     if not ok and PlayFab.last_error != "":
         print(PlayFab.last_error)
     menu.show_main()
     if not ok and PlayFab.is_configured():
-        menu.set_status(PlayFab.last_error)
+        _status(PlayFab.last_error)
+    if computer != null:
+        computer.call("refresh")
     match mode:
         "host":
             await _host_room("public")
@@ -172,6 +183,7 @@ func _build_world() -> void:
     horror.set_script(load("res://scripts/horror.gd"))
     horror.set("game", self)
     horror.set("moon", sun)
+    horror.set("env", env)
     horror.name = "Horror"
     add_child(horror)
 
@@ -183,6 +195,35 @@ func _build_world() -> void:
     add_child(map_root)
     _strip_lights_and_cameras(map_root)
     _build_map_collision(map_root)
+    _build_stump_light()
+
+
+func _build_stump_light() -> void:
+    ## Lights up the whole Stump (the tree room with the computer) so it is never dark in there.
+    var main := OmniLight3D.new()
+    main.name = "StumpLight"
+    main.position = Config.STUMP_CENTER + Vector3(0.0, 2.6, 0.0)
+    main.omni_range = Config.STUMP_LIGHT_RANGE
+    main.omni_attenuation = 0.8
+    main.light_energy = Config.STUMP_LIGHT_ENERGY
+    main.light_color = Color(1.0, 0.86, 0.62)
+    main.shadow_enabled = false
+    add_child(main)
+    var fill := OmniLight3D.new()
+    fill.name = "StumpFill"
+    fill.position = Vector3(6.5, 10.9, -13.6)      # over the computer
+    fill.omni_range = 5.5
+    fill.light_energy = 1.4
+    fill.light_color = Color(0.85, 0.95, 1.0)
+    fill.shadow_enabled = false
+    add_child(fill)
+
+    computer = ComputerScript.new()
+    computer.name = "Computer"
+    computer.set("game", self)
+    add_child(computer)
+    computer.call("setup", map_root)
+    computer.connect("action", _on_computer_action)
 
 
 func _strip_lights_and_cameras(n: Node) -> void:
@@ -265,11 +306,12 @@ func _build_menu_rig() -> void:
     menu_rig = Node3D.new()
     menu_rig.name = "MenuRig"
     add_child(menu_rig)
-    var base := Vector3(Config.SPAWN_CENTER.x, -0.6, Config.SPAWN_CENTER.z)
+    var base: Vector3 = Config.COMPUTER_STAND + Vector3(0.0, Config.COMPUTER_RIG_Y_OFFSET, 0.0)
     if xr_active:
         var origin := XROrigin3D.new()
         menu_rig.add_child(origin)
         origin.global_position = base
+        origin.rotate_y(-PI / 2.0)      # face the screen (+X)
         var cam := XRCamera3D.new()
         origin.add_child(cam)
         menu_cam = cam
@@ -285,7 +327,7 @@ func _build_menu_rig() -> void:
     else:
         menu_cam = Camera3D.new()
         menu_rig.add_child(menu_cam)
-        menu_cam.look_at_from_position(base + Vector3(0.0, 1.6, 0.0), base + Vector3(-4.0, 1.2, 2.0))
+        menu_cam.look_at_from_position(Vector3(5.55, 10.45, -13.94), Vector3(6.67, 10.13, -13.94))
     menu_cam.current = true
 
 
@@ -395,6 +437,43 @@ func say(text: String, seconds := 8.0) -> void:
     notice_until = Time.get_ticks_msec() / 1000.0 + seconds
 
 
+func _status(text: String) -> void:
+    if menu != null:
+        menu.set_status(text)
+    if computer != null:
+        computer.call("set_status", text)
+
+
+func hand_nodes() -> Array:
+    ## The two controllers that can press the computer's keys right now.
+    var lp := _local_player()
+    if lp != null and lp.get("hands") is Array and (lp.get("hands") as Array).size() == 2:
+        return lp.get("hands")
+    if menu_left != null and menu_right != null:
+        return [menu_left, menu_right]
+    return []
+
+
+func _on_computer_action(act: String, arg: String) -> void:
+    match act:
+        "join_or_create":
+            await _join_or_create(arg)
+        "quick":
+            await _quick_play()
+        "leave":
+            if in_room:
+                await _return_to_menu("You left the room.")
+        "create":
+            await _host_room(arg)
+        "equip":
+            _toggle_equip(arg)
+        "color":
+            apply_color_change()
+        "name":
+            if PlayFab.is_logged_in:
+                await PlayFab.update_display_name(arg)
+
+
 # ----------------------------------------------------------------------
 # Menu actions
 # ----------------------------------------------------------------------
@@ -403,7 +482,7 @@ func _on_menu_action(act: String, arg: String) -> void:
         "quick":
             await _quick_play()
         "list":
-            menu.set_status("Searching...")
+            _status("Searching...")
             var rooms := await Lobby.list_public()
             menu.show_rooms(rooms)
         "create":
@@ -424,14 +503,21 @@ func _on_menu_action(act: String, arg: String) -> void:
 
 
 func _quick_play() -> void:
-    menu.set_status("Looking for a room...")
+    _status("Looking for a room...")
     var rooms := await Lobby.list_public()
     var best: Dictionary = {}
+    var best_score := -1.0
     for r in rooms:
         var d: Dictionary = r
         if int(d["players"]) < 0:
             continue
-        if best.is_empty() or int(d["players"]) > int(best["players"]):
+        var score := float(d["players"])
+        if Settings.group != "" and str(d.get("group", "")) == Settings.group:
+            score += 1000.0
+        if str(d.get("queue", "default")) == Settings.queue:
+            score += 100.0
+        if score > best_score:
+            best_score = score
             best = d
     if best.is_empty() and not rooms.is_empty():
         best = rooms[0]
@@ -441,30 +527,49 @@ func _quick_play() -> void:
         _join(str(best["ip"]), int(best["port"]))
 
 
+func _join_or_create(c: String) -> void:
+    if in_room or _connecting:
+        _status("You are already in a room. Leave it first.")
+        return
+    var code := Lobby.normalize(c)
+    if code == "":
+        return
+    _status("Looking for room %s ..." % code)
+    var room := await Lobby.find_by_code(code)
+    if not room.is_empty():
+        _join(str(room["ip"]), int(room["port"]))
+        return
+    if not PlayFab.is_logged_in:
+        _status("Room codes need a PlayFab sign-in.")
+        return
+    _status("Making room %s ..." % code)
+    await _host_room("private", code)
+
+
 func _join_code(c: String) -> void:
-    menu.set_status("Looking up room %s ..." % c)
+    _status("Looking up room %s ..." % c)
     var room := await Lobby.find_by_code(c)
     if room.is_empty():
         if not PlayFab.is_logged_in:
-            menu.set_status("Room codes need a PlayFab sign-in.")
+            _status("Room codes need a PlayFab sign-in.")
         else:
-            menu.set_status("No room with code %s (or it just closed)." % c)
+            _status("No room with code %s (or it just closed)." % c)
         return
     _join(str(room["ip"]), int(room["port"]))
 
 
-func _host_room(kind: String) -> void:
+func _host_room(kind: String, want_code := "") -> void:
     if _connecting or in_room:
         return
     if kind == "owner" and not Config.OWNER_ROOM_ROLES.has(PlayFab.role):
-        menu.set_status("The owner room is for owners only.")
+        _status("The owner room is for owners only.")
         return
     _connecting = true
-    menu.set_status("Creating room...")
-    var r := await Lobby.create(kind)
+    _status("Creating room...")
+    var r := await Lobby.create(kind, want_code)
     if Net.start_server() != OK:
         _connecting = false
-        menu.set_status("Could not start the server (is UDP %d already in use?)" % Config.PORT)
+        _status("Could not start the server (is UDP %d already in use?)" % Config.PORT)
         await Lobby.close()
         return
     mode = "host"
@@ -474,11 +579,12 @@ func _host_room(kind: String) -> void:
     _connecting = false
     peer_info[1] = {
         "playfab_id": PlayFab.playfab_id if PlayFab.is_logged_in else "host_local",
-        "name": PlayFab.display_name if PlayFab.display_name != "" else "Host",
+        "name": Settings.effective_name(),
         "role": PlayFab.role,
         "owned": PlayFab.owned_ids,
         "verified": PlayFab.is_logged_in,
         "cos": Cosmetics.filter_allowed(PlayFab.equipped_ids, PlayFab.role, PlayFab.owned_ids),
+        "col": Settings.color_array(),
     }
     spawner.spawn(_spawn_data(1))
     var msg := "Room code: %s" % room_code
@@ -494,10 +600,10 @@ func _join(ip: String, port: int) -> void:
     if _connecting or in_room:
         return
     _connecting = true
-    menu.set_status("Connecting to %s ..." % ip)
+    _status("Connecting to %s ..." % ip)
     if Net.start_client(ip, port) != OK:
         _connecting = false
-        menu.set_status("Could not connect to %s." % ip)
+        _status("Could not connect to %s." % ip)
         return
     mode = "client"
     await get_tree().create_timer(12.0).timeout
@@ -505,7 +611,7 @@ func _join(ip: String, port: int) -> void:
         _connecting = false
         Net.stop()
         mode = "menu"
-        menu.set_status("Could not connect (timed out).")
+        _status("Could not connect (timed out).")
 
 
 func _start_stalker() -> void:
@@ -537,8 +643,9 @@ func _return_to_menu(message: String) -> void:
     mode = "menu"
     if was_host:
         await Lobby.close()
-    _open_menu()
-    menu.set_status(message)
+    _close_menu()
+    Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+    _status(message)
 
 
 func _toggle_equip(id: String) -> void:
@@ -585,7 +692,7 @@ func _start_dedicated() -> void:
 # ----------------------------------------------------------------------
 func _spawn_data(id: int) -> Dictionary:
     var info: Dictionary = peer_info.get(id, {})
-    return {"id": id, "name": info.get("name", "Gorilla"), "role": info.get("role", "guest"), "cos": info.get("cos", [])}
+    return {"id": id, "name": info.get("name", "Gorilla"), "role": info.get("role", "guest"), "cos": info.get("cos", []), "col": info.get("col", [])}
 
 
 func _spawn_player(data: Variant) -> Node:
@@ -600,6 +707,7 @@ func _spawn_player(data: Variant) -> Node:
     p.set("display_name", str(d.get("name", "Gorilla")))
     p.set("role", str(d.get("role", "guest")))
     p.set("cosmetic_ids", d.get("cos", []))
+    p.set("color_rgb", d.get("col", []))
     return p
 
 
@@ -675,7 +783,7 @@ func _on_peer_disconnected(id: int) -> void:
 
 
 func _on_connected_to_server() -> void:
-    rpc_id(1, "_net_auth", PlayFab.display_name, PlayFab.session_ticket, PlayFab.equipped_ids)
+    rpc_id(1, "_net_auth", Settings.effective_name(), PlayFab.session_ticket, PlayFab.equipped_ids, Settings.color_array())
 
 
 func _on_connection_failed() -> void:
@@ -683,7 +791,7 @@ func _on_connection_failed() -> void:
     Net.stop()
     mode = "menu"
     if menu != null:
-        menu.set_status("Connection failed.")
+        _status("Connection failed.")
 
 
 func _on_server_disconnected() -> void:
@@ -712,7 +820,7 @@ func _authenticate(id: int, p_name: String, ticket: String) -> Dictionary:
 
 
 @rpc("any_peer", "call_remote", "reliable")
-func _net_auth(p_name: String, ticket: String, want_cos: Array) -> void:
+func _net_auth(p_name: String, ticket: String, want_cos: Array, want_col: Array) -> void:
     if not multiplayer.is_server():
         return
     var id := multiplayer.get_remote_sender_id()
@@ -736,6 +844,7 @@ func _net_auth(p_name: String, ticket: String, want_cos: Array) -> void:
         _kick(id, "Room is full.")
         return
     info["cos"] = Cosmetics.filter_allowed(want_cos, str(info["role"]), info["owned"])
+    info["col"] = _clean_col(want_col)
     peer_info[id] = info
     rpc_id(id, "_net_welcome", room_kind, room_code)
     spawner.spawn(_spawn_data(id))
@@ -761,14 +870,54 @@ func _net_reject(reason: String) -> void:
     Net.stop()
     mode = "menu"
     in_room = false
-    if menu != null:
-        menu.set_status(reason)
-        _open_menu()
+    _status(reason)
+    _close_menu()
 
 
 @rpc("authority", "call_remote", "reliable")
 func _net_kicked(reason: String) -> void:
     await _return_to_menu(reason)
+
+
+# ----------------------------------------------------------------------
+# Fur colour over the network
+# ----------------------------------------------------------------------
+func _clean_col(col: Variant) -> Array:
+    if not (col is Array) or (col as Array).size() != 3:
+        return []
+    var c: Array = col
+    return [clampi(int(c[0]), 0, 9), clampi(int(c[1]), 0, 9), clampi(int(c[2]), 0, 9)]
+
+
+func apply_color_change() -> void:
+    ## Called after the computer's COLOR page changes your colour.
+    if not in_room or not multiplayer.has_multiplayer_peer():
+        return
+    if multiplayer.is_server():
+        _server_set_color(multiplayer.get_unique_id(), Settings.color_array())
+    else:
+        rpc_id(1, "_net_set_color", Settings.color_array())
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _net_set_color(col: Array) -> void:
+    if multiplayer.is_server():
+        _server_set_color(multiplayer.get_remote_sender_id(), col)
+
+
+func _server_set_color(id: int, col: Array) -> void:
+    var info: Dictionary = peer_info.get(id, {})
+    if info.is_empty():
+        return
+    var ok := _clean_col(col)
+    info["col"] = ok
+    rpc("_net_color", id, ok)
+
+
+@rpc("authority", "call_local", "reliable")
+func _net_color(id: int, col: Array) -> void:
+    if players.has(id):
+        players[id].call("set_color", col)
 
 
 # ----------------------------------------------------------------------

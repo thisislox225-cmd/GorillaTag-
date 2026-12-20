@@ -11,10 +11,15 @@ config/features=PackedStringArray("4.4", "Mobile")
 
 [autoload]
 
+Settings="*res://scripts/settings.gd"
 Net="*res://scripts/net.gd"
 PlayFab="*res://scripts/playfab.gd"
 Lobby="*res://scripts/lobby.gd"
 Cosmetics="*res://scripts/cosmetics.gd"
+
+[audio]
+
+driver/enable_input=true
 
 [display]
 

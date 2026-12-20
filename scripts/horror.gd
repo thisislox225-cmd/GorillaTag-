@@ -2,6 +2,7 @@ extends Node
 ## Horror director: ambient audio, heartbeat when an infected player is
 ## close, lightning-like flicker of the moon and random distant noises.
 
+const Config := preload("res://scripts/config.gd")
 const DIR := "res://assets/audio/"
 
 var game: Node
@@ -16,6 +17,16 @@ var _whisper_t := 12.0
 var _flicker := 0.0
 var _was_infected := false
 
+# day / night
+var day := 0.0                     # 0 = night, 1 = full daylight
+var _day_goal := 0.0
+var _day_timer := 0.0
+var _night := {}
+const DAY_SKY := Color(0.55, 0.74, 0.96)
+const DAY_AMBIENT := Color(0.62, 0.68, 0.76)
+const DAY_FOG := Color(0.72, 0.82, 0.92)
+const DAY_SUN := Color(1.0, 0.95, 0.85)
+
 
 func _ready() -> void:
     drone = _player("drone.wav", -9.0, true)
@@ -24,6 +35,14 @@ func _ready() -> void:
     whisper = _player("whisper.wav", -14.0, false)
     if drone.stream != null:
         drone.play()
+    _day_timer = randf_range(Config.DAY_WAIT_MIN, Config.DAY_WAIT_MAX)
+    if env != null:
+        _night = {
+            "sky": env.background_color, "amb": env.ambient_light_color, "amb_e": env.ambient_light_energy,
+            "fog": env.fog_light_color, "fog_d": env.fog_density, "sat": env.adjustment_saturation,
+        }
+    if moon != null:
+        _night["sun"] = moon.light_color
 
 
 func _player(file: String, db: float, loop: bool) -> AudioStreamPlayer:
@@ -48,7 +67,33 @@ func _local() -> Node3D:
     return null
 
 
+func _update_day(delta: float) -> void:
+    if not Config.DAY_ENABLED or env == null or _night.is_empty():
+        return
+    _day_timer -= delta
+    if _day_timer <= 0.0:
+        if _day_goal < 0.5:
+            _day_goal = 1.0
+            _day_timer = randf_range(Config.DAY_LENGTH_MIN, Config.DAY_LENGTH_MAX)
+            game.say("The sun comes out...", 6.0)
+        else:
+            _day_goal = 0.0
+            _day_timer = randf_range(Config.DAY_WAIT_MIN, Config.DAY_WAIT_MAX)
+            game.say("Night falls.", 6.0)
+    day = move_toward(day, _day_goal, delta / maxf(Config.DAY_FADE, 0.1))
+    var k := smoothstep(0.0, 1.0, day)
+    env.background_color = (_night["sky"] as Color).lerp(DAY_SKY, k)
+    env.ambient_light_color = (_night["amb"] as Color).lerp(DAY_AMBIENT, k)
+    env.ambient_light_energy = lerpf(float(_night["amb_e"]), 1.0, k)
+    env.fog_light_color = (_night["fog"] as Color).lerp(DAY_FOG, k)
+    env.fog_density = lerpf(float(_night["fog_d"]), 0.004, k)
+    env.adjustment_saturation = lerpf(float(_night["sat"]), 1.0, k)
+    if moon != null and _night.has("sun"):
+        moon.light_color = (_night["sun"] as Color).lerp(DAY_SUN, k)
+
+
 func _process(delta: float) -> void:
+    _update_day(delta)
     var me := _local()
     if me == null:
         return
@@ -86,9 +131,10 @@ func _process(delta: float) -> void:
 
     # the moon stutters, rarely
     if moon != null:
+        var base := lerpf(0.25, 1.3, smoothstep(0.0, 1.0, day))
         _flicker -= delta
         if _flicker <= 0.0:
-            moon.light_energy = 0.25
+            moon.light_energy = base
             _flicker = randf_range(6.0, 20.0) if randf() > 0.3 else 0.06
         else:
-            moon.light_energy = lerpf(moon.light_energy, 0.25, delta * 6.0)
+            moon.light_energy = lerpf(moon.light_energy, base, delta * 6.0)

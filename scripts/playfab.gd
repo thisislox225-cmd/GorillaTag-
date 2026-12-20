@@ -69,6 +69,16 @@ func post(path: String, body: Dictionary, extra_headers: Array = []) -> Dictiona
     return {"ok": true, "data": data if data is Dictionary else {}, "error": ""}
 
 
+func update_display_name(n: String) -> bool:
+    ## Best effort: saves your chosen name on your PlayFab account (3-25 characters).
+    if not is_logged_in:
+        return false
+    var r := await post("/Client/UpdateUserTitleDisplayName", {"DisplayName": n}, _client_headers())
+    if r["ok"]:
+        display_name = n
+    return bool(r["ok"])
+
+
 func _client_headers() -> Array:
     return ["X-Authorization: " + session_ticket]
 

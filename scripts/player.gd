@@ -36,7 +36,11 @@ var hud: Label3D
 var aim_r: Node3D          # right-hand aim pose (menu pointer, guns)
 var guns: Node3D
 var flashlight: SpotLight3D
+var flash_on := true
+var _flash_prev := false
 var eyes: OmniLight3D
+var color_rgb: Array = []
+var _snap_ready := true
 var name_tag: Label3D
 var body_shape: CollisionShape3D
 var ready_to_play := false
@@ -62,6 +66,7 @@ func _ready() -> void:
         avatar.set("local_view", is_local)
         avatar.set("skin_index", peer_id)
         avatar.set("cosmetic_ids", cosmetic_ids)
+        avatar.set("custom_color", color_rgb)
         add_child(avatar)
         avatar.top_level = true
         if not is_local:
@@ -105,6 +110,39 @@ func set_cosmetics(ids: Array) -> void:
     cosmetic_ids = ids.duplicate()
     if avatar != null:
         avatar.call("set_cosmetics", ids)
+
+
+func set_color(rgb: Array) -> void:
+    color_rgb = rgb.duplicate()
+    if avatar != null:
+        avatar.call("set_tint", rgb)
+
+
+func _apply_turn(delta: float) -> void:
+    ## Right thumbstick turning, configured on the computer (TURN page).
+    var mode: String = Settings.turn_mode
+    if mode == "off" or hands.size() < 2:
+        return
+    var stick := (hands[1] as XRController3D).get_vector2("primary")
+    var ang := 0.0
+    if mode == "snap":
+        if absf(stick.x) > 0.7 and _snap_ready:
+            ang = -signf(stick.x) * deg_to_rad(Settings.snap_degrees())
+            _snap_ready = false
+        elif absf(stick.x) < 0.3:
+            _snap_ready = true
+    elif absf(stick.x) > 0.2:
+        ang = -stick.x * deg_to_rad(Settings.smooth_degrees_per_second()) * delta
+    if ang == 0.0:
+        return
+    var pivot := camera.global_position
+    var rot := Basis(Vector3.UP, ang)
+    var t := origin.global_transform
+    t.basis = rot * t.basis
+    t.origin = pivot + rot * (t.origin - pivot)
+    origin.global_transform = t
+    for i in 2:
+        last_hand[i] = pivot + rot * ((last_hand[i] as Vector3) - pivot)
 
 
 func on_killed() -> void:
@@ -216,6 +254,16 @@ func _setup_local() -> void:
 
 func _find_spawn() -> Vector3:
     var space := get_world_3d().direct_space_state
+    if Config.SPAWN_IN_STUMP:
+        for i in 40:
+            var soff := Vector3.ZERO if i == 0 else Vector3(randf_range(-1.5, 1.5), 0.0, randf_range(-1.5, 1.5))
+            var sfrom: Vector3 = Config.STUMP_CENTER + soff + Vector3.UP * 2.0
+            var sq := PhysicsRayQueryParameters3D.create(sfrom, sfrom + Vector3.DOWN * 6.0)
+            var shit := space.intersect_ray(sq)
+            if not shit.is_empty() and shit["normal"].y > 0.7:
+                var dy: float = shit["position"].y - Config.STUMP_CENTER.y
+                if dy > -1.0 and dy < 0.3:
+                    return shit["position"] + Vector3.UP * 0.05
     for i in 60:
         var off := Vector3(
             randf_range(-Config.SPAWN_SPREAD, Config.SPAWN_SPREAD), 0.0,
@@ -271,6 +319,8 @@ func _physics_process(delta: float) -> void:
 
 
 func _process(delta: float) -> void:
+    if is_local and ready_to_play:
+        _poll_flashlight_button()
     if is_local:
         if ready_to_play:
             _capture_pose()
@@ -284,12 +334,36 @@ func _process(delta: float) -> void:
         avatar.call("drive", head_xf, hand_l_xf, hand_r_xf)
     if flashlight != null and (_have_net_pose or is_local):
         flashlight.global_transform = Transform3D(head_xf.basis, head_xf.origin + head_xf.basis * Vector3(0.0, -0.1, -0.1))
-        flashlight.visible = not infected
+        flashlight.visible = flash_on and not infected
         eyes.global_position = head_xf.origin + head_xf.basis * Vector3(0.0, 0.0, -0.2)
         eyes.visible = infected
     if name_tag != null:
         name_tag.visible = _have_net_pose
         name_tag.global_position = head_xf.origin + Vector3(0.0, 0.55, 0.0)
+
+
+func _poll_flashlight_button() -> void:
+    ## Quest: B (right) or Y (left) toggles the flashlight. Computer: F.
+    var pressed := false
+    if game.xr_active:
+        if aim_r is XRController3D:
+            pressed = (aim_r as XRController3D).is_button_pressed("by_button")
+        if not pressed and hands.size() == 2 and hands[0] is XRController3D:
+            pressed = (hands[0] as XRController3D).is_button_pressed("by_button")
+    else:
+        pressed = Input.is_key_pressed(KEY_F) and not game.menu_open
+    if pressed and not _flash_prev:
+        flash_on = not flash_on
+        if game.xr_active:
+            (aim_r as XRController3D).trigger_haptic_pulse("haptic", 0.0, 0.6, 0.06, 0.0)
+        if multiplayer.has_multiplayer_peer():
+            rpc("_net_flash", flash_on)
+    _flash_prev = pressed
+
+
+@rpc("authority", "call_remote", "reliable")
+func _net_flash(on: bool) -> void:
+    flash_on = on
 
 
 func _capture_pose() -> void:
@@ -415,6 +489,7 @@ func _iter_cast(start: Vector3, radius: float, move: Vector3, precision: float, 
 
 
 func _xr_move(delta: float) -> void:
+    _apply_turn(delta)
     var colliding: Array = [false, false]
     var first_iter: Array = [Vector3.ZERO, Vector3.ZERO]
     var head := camera.global_position

@@ -106,7 +106,20 @@ func _process(delta: float) -> void:
             var target := head.origin
             var speed := minf(Config.STALKER_SPEED_MAX, Config.STALKER_SPEED + _chase_clock * Config.STALKER_RAMP)
             var goal := target
-            if _state == "chasing":
+            var safe := _in_stump(target)
+            if safe:
+                # you are safe in the Stump: it waits below and watches
+                var cc: Vector3 = Config.STUMP_CENTER
+                var away := Vector3(_head_pos.x - cc.x, 0.0, _head_pos.z - cc.z)
+                if away.length() < 0.1:
+                    away = Vector3.FORWARD
+                goal = Vector3(cc.x, _head_pos.y, cc.z) + away.normalized() * Config.STALKER_STANDOFF
+                _state = "chasing"
+                _since_sensed = 0.0
+                _search_t = 0.0
+            if safe:
+                pass
+            elif _state == "chasing":
                 if _sees or _hears:
                     _last_known = target
                     _since_sensed = 0.0
@@ -136,6 +149,8 @@ func _process(delta: float) -> void:
             if dist > 0.6:
                 _head_pos += flat.normalized() * speed * delta
                 _look = _look.lerp((goal - _head_pos).normalized(), minf(1.0, delta * 5.0)).normalized()
+            elif safe:
+                _look = _look.lerp((target - _head_pos).normalized(), minf(1.0, delta * 3.0)).normalized()
             elif _state == "searching":
                 # arrived at the last known spot: look around
                 _look = _look.rotated(Vector3.UP, delta * 1.6)
@@ -147,7 +162,7 @@ func _process(delta: float) -> void:
             if _taunt_t <= 0.0:
                 _taunt_t = randf_range(8.0, 14.0)
                 _say(["run", "closer", "behind"].pick_random())
-            if (target - _head_pos).length() <= Config.STALKER_REACH + 0.25 and (_sees or _hears or (target - _head_pos).length() < 1.4):
+            if not safe and (target - _head_pos).length() <= Config.STALKER_REACH + 0.25 and (_sees or _hears or (target - _head_pos).length() < 1.4):
                 _state = "grabbing"
                 _grab_t = 0.0
                 _say("found", true)
@@ -176,7 +191,11 @@ func _begin(head: Transform3D) -> void:
     fwd = fwd.normalized()
     _board_center = head.origin + fwd * 4.0 + Vector3(0.0, 0.6, 0.0)
     _build_board()
-    _head_pos = head.origin + fwd * Config.STALKER_SPAWN_DISTANCE
+    if _in_stump(head.origin):
+        var cc: Vector3 = Config.STUMP_CENTER
+        _head_pos = Vector3(cc.x, head.origin.y, cc.z) + fwd * (Config.STALKER_SPAWN_DISTANCE - 1.0)
+    else:
+        _head_pos = head.origin + fwd * Config.STALKER_SPAWN_DISTANCE
     _snap_to_ground(_head_pos)
     _look = (_board_center - _head_pos).normalized()
     _state = "pointing"
@@ -186,7 +205,8 @@ func _begin(head: Transform3D) -> void:
 
 func _snap_to_ground(pos: Vector3) -> void:
     var space := get_world_3d().direct_space_state
-    var q := PhysicsRayQueryParameters3D.create(pos + Vector3(0, 30, 0), pos + Vector3(0, -60, 0))
+    # start just above where it already stands so it never snaps up onto the tree room
+    var q := PhysicsRayQueryParameters3D.create(pos + Vector3(0, 2, 0), pos + Vector3(0, -80, 0))
     var hit := space.intersect_ray(q)
     if not hit.is_empty():
         _head_pos.y = (hit["position"] as Vector3).y + Config.STALKER_EYE_HEIGHT
@@ -203,6 +223,13 @@ func _pose() -> void:
     avatar.call("drive", head_t, Transform3D(Basis.IDENTITY, _hand_l), Transform3D(Basis.IDENTITY, _hand_r))
     eyes.global_position = _head_pos + basis * Vector3(0.0, 0.0, -0.25)
     voice.global_position = _head_pos
+
+
+func _in_stump(pos: Vector3) -> bool:
+    var c: Vector3 = Config.STUMP_CENTER
+    if Vector2(pos.x - c.x, pos.z - c.z).length() > Config.STUMP_SAFE_RADIUS:
+        return false
+    return pos.y >= c.y - Config.STUMP_SAFE_BELOW and pos.y <= c.y + Config.STUMP_SAFE_ABOVE
 
 
 # ---- senses ------------------------------------------------------------------

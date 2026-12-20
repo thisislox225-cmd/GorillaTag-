@@ -41,8 +41,18 @@ const KILL_Y := -70.0           # falling below this respawns you
 # Forest pit floor, found from the map data (ground is around y = -0.6 there)
 const SPAWN_CENTER := Vector3(-10.0, 1.0, 5.0)
 const SPAWN_SPREAD := 3.0
+# The Stump = the tree room with the computer (found in the map data: the computer is at about 6.5, 9.4, -13.6).
+const SPAWN_IN_STUMP := true                      # spawn in the Stump instead of the forest pit
+const STUMP_CENTER := Vector3(4.8, 9.4, -14.0)    # floor level of the tree room
+const STUMP_SAFE_RADIUS := 5.5                    # horizontal size of the safe zone
+const STUMP_SAFE_BELOW := 1.5                     # safe zone goes this far below the floor
+const STUMP_SAFE_ABOVE := 6.0                     # ...and this far above it
 # Meshes using these materials get no collision (foliage you shouldn't stick to)
 const NO_COLLISION_MATERIALS := ["leaves", "bush"]
+# The stump computer: where you stand before joining a room (found from the map data).
+# The rig is lowered a little so the keyboard sits at hand height for a standing player.
+const COMPUTER_STAND := Vector3(5.9, 9.43, -13.6)
+const COMPUTER_RIG_Y_OFFSET := -0.3
 
 # ---- PlayFab -------------------------------------------------------------
 # Your Title ID (PlayFab Game Manager > Settings > API Features). Safe to ship.
@@ -92,3 +102,16 @@ const STALKER_HEAR_PER_SPEED := 4.0 # hearing radius per m/s of your movement
 const STALKER_HEAR_MAX := 22.0      # loudest it can hear (sprinting, jumping)
 const STALKER_LOSE_TIME := 3.0      # seconds without seeing/hearing you before it searches
 const STALKER_SEARCH_TIME := 14.0   # seconds it searches before it finds you anyway
+const STALKER_STANDOFF := 3.5       # how close it gets to the Stump while you are safe in it
+
+# ---- Day / night (scripts/horror.gd) -------------------------------------
+const DAY_ENABLED := true
+const DAY_WAIT_MIN := 150.0         # seconds of night before a day can start
+const DAY_WAIT_MAX := 300.0
+const DAY_LENGTH_MIN := 50.0        # seconds a day lasts
+const DAY_LENGTH_MAX := 90.0
+const DAY_FADE := 6.0               # seconds to fade between night and day
+
+# ---- Stump light ------------------------------------------------------------
+const STUMP_LIGHT_ENERGY := 2.4
+const STUMP_LIGHT_RANGE := 9.0

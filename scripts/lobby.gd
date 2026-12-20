@@ -53,7 +53,7 @@ func _open_port() -> String:
     return _upnp.query_external_address()
 
 
-func create(p_kind: String) -> Dictionary:
+func create(p_kind: String, p_code := "") -> Dictionary:
     ## Registers a room. Returns {"ok", "code", "ip", "listed", "warning"}
     kind = p_kind
     external_ip = _open_port()
@@ -61,15 +61,18 @@ func create(p_kind: String) -> Dictionary:
     if external_ip == "":
         warning = "Could not open the port automatically - friends outside your network can't join. Forward UDP %d or set PUBLIC_IP_OVERRIDE." % Config.PORT
     if not PlayFab.is_logged_in:
-        code = make_code()
+        code = normalize(p_code) if p_code != "" else make_code()
         return {"ok": true, "code": code, "ip": external_ip, "listed": false,
             "warning": (warning + " " if warning != "" else "") + "Not signed in to PlayFab, so the room is not listed."}
 
-    for attempt in 6:
-        code = make_code()
-        var existing := await find_by_code(code)
-        if existing.is_empty():
-            break
+    if p_code != "":
+        code = normalize(p_code)
+    else:
+        for attempt in 6:
+            code = make_code()
+            var existing := await find_by_code(code)
+            if existing.is_empty():
+                break
     var now := Time.get_unix_time_from_system()
     var ent := PlayFab.entity_key()
     var r := await PlayFab.post("/Lobby/CreateLobby", {
@@ -87,6 +90,8 @@ func create(p_kind: String) -> Dictionary:
             "number_key1": Config.PORT,
             "number_key2": now,
             "number_key3": 1,
+            "string_key4": Settings.queue,
+            "string_key5": Settings.group if Settings.group != "" else "-",
         },
         "LobbyData": {"code": code},
     }, PlayFab.entity_headers())
@@ -108,6 +113,8 @@ func _summary_to_room(s: Dictionary) -> Dictionary:
         "heartbeat": float(sd.get("number_key2", 0)),
         "players": int(sd.get("number_key3", 1)),
         "max": int(s.get("MaxPlayers", Config.MAX_PLAYERS)),
+        "queue": str(sd.get("string_key4", "default")),
+        "group": str(sd.get("string_key5", "")),
     }
 
 
