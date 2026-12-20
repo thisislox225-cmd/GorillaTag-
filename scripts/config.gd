@@ -48,19 +48,25 @@ const KILL_Y := -70.0           # falling below this respawns you
 
 # ---- Map ----------------------------------------------------------------
 # Forest pit floor, found from the map data (ground is around y = -0.6 there)
-const SPAWN_CENTER := Vector3(-10.0, 1.0, 5.0)
+const SPAWN_CENTER := Vector3(67.1, 12.3, -83.1)
 const SPAWN_SPREAD := 3.0
 # The Stump = the tree room with the computer (found in the map data: the computer is at about 6.5, 9.4, -13.6).
 const SPAWN_IN_STUMP := true                      # spawn in the Stump instead of the forest pit
-const STUMP_CENTER := Vector3(4.8, 9.4, -14.0)    # floor level of the tree room
+const STUMP_CENTER := Vector3(67.1, 11.3, -83.1)    # floor level of the tree room
 const STUMP_SAFE_RADIUS := 5.5                    # horizontal size of the safe zone
 const STUMP_SAFE_BELOW := 1.5                     # safe zone goes this far below the floor
 const STUMP_SAFE_ABOVE := 6.0                     # ...and this far above it
 # Meshes using these materials get no collision (foliage you shouldn't stick to)
-const NO_COLLISION_MATERIALS := ["leaves", "bush"]
+const NO_COLLISION_MATERIALS := ["leaves", "bush", "branch"]
+# Nodes of the map that are hidden and have no collision (the big sky ball of the Blender project)
+const HIDDEN_MAP_NODES := ["Sphere"]
 # The stump computer: where you stand before joining a room (found from the map data).
 # The rig is lowered a little so the keyboard sits at hand height for a standing player.
-const COMPUTER_STAND := Vector3(5.9, 9.43, -13.6)
+const COMPUTER_STAND := Vector3(68.22, 11.30, -82.69)
+const COMPUTER_YAW := -1.1818                      # radians: turns the player to face the screen
+const COMPUTER_CAM_POS := Vector3(67.84, 12.31, -82.94)     # desktop (no headset) view of the screen
+const COMPUTER_CAM_LOOK := Vector3(68.876, 11.992, -83.365)
+const COMPUTER_FILL_POS := Vector3(68.7, 12.7, -83.0)       # light over the computer
 const COMPUTER_RIG_Y_OFFSET := -0.3
 
 # ---- PlayFab -------------------------------------------------------------

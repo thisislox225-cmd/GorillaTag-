@@ -215,6 +215,7 @@ func _build_world() -> void:
     map_root = scene.instantiate()
     add_child(map_root)
     _strip_lights_and_cameras(map_root)
+    _hide_map_nodes(map_root)
     _build_map_collision(map_root)
     _build_stump_light()
 
@@ -232,7 +233,7 @@ func _build_stump_light() -> void:
     add_child(main)
     var fill := OmniLight3D.new()
     fill.name = "StumpFill"
-    fill.position = Vector3(6.5, 10.9, -13.6)      # over the computer
+    fill.position = Config.COMPUTER_FILL_POS      # over the computer
     fill.omni_range = 5.5
     fill.light_energy = 1.4
     fill.light_color = Color(0.85, 0.95, 1.0)
@@ -257,9 +258,17 @@ func _strip_lights_and_cameras(n: Node) -> void:
             _strip_lights_and_cameras(c)
 
 
+func _hide_map_nodes(root: Node) -> void:
+    ## The Blender project has a huge sky ball around the map: it would ruin the night.
+    for nm in Config.HIDDEN_MAP_NODES:
+        var n := root.find_child(nm, true, false)
+        if n is Node3D:
+            (n as Node3D).visible = false
+
+
 func _collect_meshes(n: Node, out: Array) -> void:
     for c in n.get_children():
-        if c is MeshInstance3D:
+        if c is MeshInstance3D and (c as Node3D).visible:
             out.append(c)
         _collect_meshes(c, out)
 
@@ -332,7 +341,7 @@ func _build_menu_rig() -> void:
         var origin := XROrigin3D.new()
         menu_rig.add_child(origin)
         origin.global_position = base
-        origin.rotate_y(-PI / 2.0)      # face the screen (+X)
+        origin.rotate_y(Config.COMPUTER_YAW)      # face the screen
         var cam := XRCamera3D.new()
         origin.add_child(cam)
         menu_cam = cam
@@ -348,7 +357,7 @@ func _build_menu_rig() -> void:
     else:
         menu_cam = Camera3D.new()
         menu_rig.add_child(menu_cam)
-        menu_cam.look_at_from_position(Vector3(5.55, 10.45, -13.94), Vector3(6.67, 10.13, -13.94))
+        menu_cam.look_at_from_position(Config.COMPUTER_CAM_POS, Config.COMPUTER_CAM_LOOK)
     menu_cam.current = true
 
 

@@ -10,10 +10,10 @@ const CanvasScript := preload("res://scripts/pixel_canvas.gd")
 
 const VIEW := Vector2i(960, 540)
 # Screen face, measured from the map data (world metres)
-const SCREEN_CENTER := Vector3(6.669, 10.1282, -13.9435)
-const SCREEN_RIGHT := Vector3(0.2497, 0.0, 0.9683)
-const SCREEN_NORMAL := Vector3(-0.9647, 0.0868, 0.2487)
-const SCREEN_SIZE := Vector2(0.626, 0.352)
+const SCREEN_CENTER := Vector3(68.8761, 11.9924, -83.3653)
+const SCREEN_RIGHT := Vector3(0.3793, 0.0, 0.9253)
+const SCREEN_NORMAL := Vector3(-0.9218, 0.0868, 0.3779)
+const SCREEN_SIZE := Vector2(0.628, 0.351)
 
 const KEY_NAMES := [
     "_1", "_2", "_3", "_4", "_5", "_6", "_7", "_8", "_9", "_0",
@@ -97,12 +97,23 @@ func setup(map_root: Node) -> void:
 
 
 func _find_keys(map_root: Node) -> void:
-    var root := map_root.find_child("GorillaComputer_fixed", true, false)
+    # The stump computer is "PhysicalComputer" in the current map ("GorillaComputer_fixed" in the old one).
+    var root: Node = null
+    for rn in ["PhysicalComputer", "GorillaComputer_fixed"]:
+        root = map_root.find_child(rn, true, false)
+        if root != null:
+            break
     if root == null:
-        push_warning("Computer: GorillaComputer_fixed not found in the map; the keyboard will not work.")
+        push_warning("Computer: the stump computer was not found in the map; the keyboard will not work.")
         return
+    var keys_root: Node = root.find_child("Keys", true, false)
+    if keys_root == null:
+        keys_root = root
     for kn in KEY_NAMES:
-        var node := root.find_child(kn, true, false)
+        # In the current map the keys are called a_1, enter_1, _0_1 ...; up/down/option_x have no suffix
+        var node := keys_root.find_child(kn + "_1", true, false)
+        if node == null:
+            node = keys_root.find_child(kn, true, false)
         if node == null:
             continue
         var mi: MeshInstance3D = node as MeshInstance3D
@@ -299,7 +310,8 @@ func _enter() -> void:
     match ENTRIES[page]:
         "ROOM":
             if room_text == "":
-                set_status("TYPE A ROOM CODE FIRST")
+                set_status("FINDING A ROOM...")
+                action.emit("quick", "")
             else:
                 set_status("CONNECTING...")
                 action.emit("join_or_create", room_text)
