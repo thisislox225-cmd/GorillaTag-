@@ -12,7 +12,7 @@ var color: Array = [5, 5, 5]        # red, green, blue, each 0-9
 var color_custom := false           # false = use the stock skins
 var turn_mode := "snap"             # off | snap | smooth
 var turn_speed := 5                 # 1-9
-var mic_mode := "off"               # off | on | ptt
+var mic_mode := "on"                # off | on | ptt
 var voice_on := true
 var voice_far := false
 var queue := "default"              # default | casual | competitive
