@@ -149,13 +149,20 @@ jobs:
             grep -q "$k" $M || { echo "FAILED to add $k to the manifest"; exit 1; }
           done
           F=android/build/build.gradle
-          grep -q openxr_loader_for_android $F || sed -i '0,/^dependencies {/s//dependencies {\n    implementation "org.khronos.openxr:openxr_loader_for_android:1.0.34"/' $F
-          grep -n "openxr_loader" $F || { echo "FAILED to add the OpenXR loader"; sed -n 1,80p $F; exit 1; }
+          # The OpenXR loader (libopenxr_loader.so) is not in Godot's template. Take Khronos' build
+          # of it out of the official AAR and ship it as a plain native library.
+          mkdir -p android/build/extra_jni/arm64-v8a
+          curl -sSL --retry 8 --retry-delay 15 --retry-all-errors -o /tmp/loader.aar \
+            https://repo1.maven.org/maven2/org/khronos/openxr/openxr_loader_for_android/1.0.34/openxr_loader_for_android-1.0.34.aar
+          unzip -j -o /tmp/loader.aar "prefab/modules/openxr_loader/libs/android.arm64-v8a/libopenxr_loader.so" -d android/build/extra_jni/arm64-v8a
+          ls -la android/build/extra_jni/arm64-v8a
+          test -s android/build/extra_jni/arm64-v8a/libopenxr_loader.so || { echo "FAILED to get the OpenXR loader"; exit 1; }
           # Godot writes src/debug/AndroidManifest.xml itself during export and its activity replaces
           # ours, so patch that file from inside Gradle (which runs right after Godot writes it).
           grep -q "oculus.intent.category.VR" $F || cat >> $F <<'GRADLE'
 
-          // ---- Quest VR: add the VR launch categories to Godot's generated manifests ----
+          // ---- Quest VR: ship the OpenXR loader and add the VR launch categories ----
+          android { sourceSets { main { jniLibs.srcDir 'extra_jni' } } }
           ["debug", "release"].each { String bt ->
               def gm = file("src/${bt}/AndroidManifest.xml")
               if (gm.exists()) {
